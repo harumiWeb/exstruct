@@ -116,6 +116,7 @@ def test_value_type_date_writes_a_date_not_a_string(tmp_path: Path) -> None:
 
 def test_value_type_auto_leaves_an_iso_string_alone() -> None:
     assert coerce_patch_scalar("2025-01-01", "auto") == "2025-01-01"
+    assert coerce_patch_scalar("P1W", "auto") == "P1W"
 
 
 def test_value_type_date_rejects_non_iso_text() -> None:
@@ -130,12 +131,96 @@ def test_value_type_date_rejects_non_iso_text() -> None:
         ("date", "2025-01-02T03:04:05", datetime(2025, 1, 2, 3, 4, 5)),
         ("date", "03:04:05", time(3, 4, 5)),
         ("duration", "P1DT2H3M4S", timedelta(days=1, hours=2, minutes=3, seconds=4)),
+        ("duration", "P1W", timedelta(days=7)),
+        ("duration", "-P1W", timedelta(days=-7)),
+        ("duration", "P1.5W", timedelta(days=10, hours=12)),
     ],
 )
 def test_explicit_scalar_hints_parse_json_values(
     hint: str, source: str, expected: date | datetime | time | timedelta
 ) -> None:
     assert coerce_patch_scalar(source, hint) == expected
+
+
+@pytest.mark.parametrize("source", ["P1WT", "P1WT2H", "P1W2D", "P1M", "P1Y", "7 days"])
+def test_duration_hint_rejects_forms_outside_fixed_length_iso_subset(
+    source: str,
+) -> None:
+    with pytest.raises(ValueError, match="not an ISO 8601 duration"):
+        coerce_patch_scalar(source, "duration")
+
+
+def test_duration_week_hint_writes_seven_days(tmp_path: Path) -> None:
+    source = tmp_path / "source.xlsx"
+    workbook = Workbook()
+    sheet = workbook.active
+    assert sheet is not None
+    sheet.title = "Sheet1"
+    sheet["A1"].number_format = "[h]:mm:ss"
+    workbook.save(source)
+    workbook.close()
+
+    result = patch_workbook(
+        PatchRequest(
+            xlsx_path=source,
+            out_dir=tmp_path,
+            out_name="output.xlsx",
+            ops=[
+                PatchOp(
+                    op="set_value",
+                    sheet="Sheet1",
+                    cell="A1",
+                    value="P1W",
+                    value_type="duration",
+                )
+            ],
+            backend="openpyxl",
+        )
+    )
+
+    assert result.error is None
+    assert result.out_path is not None
+    cell = load_workbook(result.out_path)["Sheet1"]["A1"]
+    assert cell.value == timedelta(days=7)
+    assert cell.number_format == "[h]:mm:ss"
+
+
+@pytest.mark.parametrize("conditional_op", ["set_value_if", "set_formula_if"])
+def test_conditional_duration_week_expectation_matches_seven_days(
+    tmp_path: Path, conditional_op: str
+) -> None:
+    source = tmp_path / "source.xlsx"
+    _write_scalar_workbook(source, timedelta(days=7), "[h]:mm:ss")
+    operation = {
+        "op": conditional_op,
+        "sheet": "Sheet1",
+        "cell": "A1",
+        "expected": "P1W",
+        "expected_type": "duration",
+    }
+    if conditional_op == "set_value_if":
+        operation["value"] = "updated"
+        expected_value = "updated"
+    else:
+        operation["formula"] = "=1+1"
+        expected_value = "=1+1"
+
+    result = patch_workbook(
+        PatchRequest(
+            xlsx_path=source,
+            out_dir=tmp_path,
+            out_name="output.xlsx",
+            ops=[PatchOp.model_validate(operation)],
+            backend="openpyxl",
+        )
+    )
+
+    assert result.error is None
+    assert result.patch_diff[0].status == "applied"
+    assert result.out_path is not None
+    cell = load_workbook(result.out_path, data_only=False)["Sheet1"]["A1"]
+    assert cell.value == expected_value
+    assert cell.number_format == "[h]:mm:ss"
 
 
 def _write_scalar_workbook(path: Path, value: object, number_format: str) -> None:
@@ -396,6 +481,65 @@ def test_both_patch_models_reject_hints_on_unsupported_operations(
 ) -> None:
     with pytest.raises(ValueError, match=field):
         model.model_validate(payload)
+
+
+@pytest.mark.parametrize("model", [InternalPatchOp, EnginePatchOp])
+@pytest.mark.parametrize(
+    ("payload", "field"),
+    [
+        (
+            {
+                "op": "set_value",
+                "sheet": "Sheet1",
+                "cell": "A1",
+                "value": "P1W",
+                "value_type": "duration",
+            },
+            "value",
+        ),
+        (
+            {
+                "op": "set_value_if",
+                "sheet": "Sheet1",
+                "cell": "A1",
+                "expected": "P1W",
+                "expected_type": "duration",
+                "value": "P1W",
+                "value_type": "duration",
+            },
+            "value",
+        ),
+        (
+            {
+                "op": "set_value_if",
+                "sheet": "Sheet1",
+                "cell": "A1",
+                "expected": "P1W",
+                "expected_type": "duration",
+                "value": "updated",
+            },
+            "expected",
+        ),
+        (
+            {
+                "op": "set_formula_if",
+                "sheet": "Sheet1",
+                "cell": "A1",
+                "expected": "P1W",
+                "expected_type": "duration",
+                "formula": "=1+1",
+            },
+            "expected",
+        ),
+    ],
+)
+def test_both_patch_models_coerce_duration_weeks(
+    model: type[InternalPatchOp] | type[EnginePatchOp],
+    payload: dict[str, object],
+    field: str,
+) -> None:
+    operation = model.model_validate(payload)
+    assert getattr(operation, field) == timedelta(days=7)
 
 
 def test_conditional_hint_schema_matches_supported_operations() -> None:

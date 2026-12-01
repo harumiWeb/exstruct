@@ -10,10 +10,11 @@ from pydantic import TypeAdapter, ValidationError
 
 _DURATION_ADAPTER = TypeAdapter(timedelta)
 _ISO_DURATION_PATTERN = re.compile(
-    r"^-?P(?:(?P<days>\d+(?:\.\d+)?)D)?"
+    r"^-?P(?:(?P<weeks>\d+(?:\.\d+)?)W|"
+    r"(?:(?P<days>\d+(?:\.\d+)?)D)?"
     r"(?:T(?:(?P<hours>\d+(?:\.\d+)?)H)?"
     r"(?:(?P<minutes>\d+(?:\.\d+)?)M)?"
-    r"(?:(?P<seconds>\d+(?:\.\d+)?)S)?)?$"
+    r"(?:(?P<seconds>\d+(?:\.\d+)?)S)?)?)$"
 )
 
 # Scalar cell payloads. datetime/date/time/timedelta are what openpyxl hands back
