@@ -65,6 +65,18 @@ This document defines the Phase 2 public editing CLI contract.
   op coercion.
 - Phase 2 does not accept a request-envelope JSON document on the CLI.
 
+### Date/time and duration scalar hints
+
+- `set_value` and `set_value_if` accept optional `value_type` values `auto`,
+  `date`, and `duration`. The default `auto` leaves strings unchanged; `date`
+  parses ISO date/time strings and `duration` parses ISO 8601 duration strings.
+- `set_value_if` and `set_formula_if` accept optional `expected_type` values
+  `auto`, `date`, and `duration` to parse JSON string expectations before
+  comparing with the current cell value. `auto` leaves strings unchanged.
+- Non-default `value_type` is rejected for other operations, and non-default
+  `expected_type` is rejected outside the two conditional operations.
+- `set_range_values` does not define typed JSON matrix semantics.
+
 ## Output contract
 
 - `patch` and `make` serialize `PatchResult` to stdout as JSON.

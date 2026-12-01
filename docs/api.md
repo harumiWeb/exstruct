@@ -125,6 +125,11 @@ Key points:
   MCP patch contract in Phase 1.
 - Use `list_patch_op_schemas()` / `get_patch_op_schema()` to inspect the public
   operation schema programmatically.
+- Patch cell values support Python `datetime`, `date`, `time`, and `timedelta`
+  scalars. JSON callers can set `value_type="date"` or `"duration"` on
+  `set_value` / `set_value_if`, and `expected_type` on conditional operations.
+  The default `"auto"` keeps ISO-looking strings as text, including in
+  conditional comparisons.
 - The matching operational CLI is `exstruct patch`, `exstruct make`,
   `exstruct ops`, and `exstruct validate`.
 

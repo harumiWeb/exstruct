@@ -39,6 +39,15 @@ documented separately in `dev-docs/specs/editing-cli.md`.
   - `exstruct.mcp.patch.specs`
   - `exstruct.mcp.op_schema`
 
+## Temporal scalar values
+
+- Patch cell snapshots and scalar values support strings, numbers, null, and
+  Python `datetime`, `date`, `time`, and `timedelta` values.
+- `set_value` and `set_value_if` support explicit `value_type` hints `auto`,
+  `date`, and `duration`; conditional operations support `expected_type` hints
+  with the same values. `auto` preserves strings without date coercion.
+- Unsupported non-default hints are rejected during operation validation.
+
 ## Canonical usage documentation obligations
 
 - Public docs may describe `exstruct.edit`, but should frame it as an advanced

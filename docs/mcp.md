@@ -625,6 +625,12 @@ Example tool call:
   - Input: `op`
   - Output: `required`, `optional`, `constraints`, `example`, `aliases`
 
+For date/time or elapsed-duration values in JSON patch ops, use `value_type`
+with `set_value` / `set_value_if`, or `expected_type` with `set_value_if` /
+`set_formula_if`. `date` parses ISO date/time strings and `duration` parses ISO
+8601 durations; the default `auto` leaves strings unchanged. The op schemas
+returned here and by `exstruct ops describe` list these fields.
+
 Examples:
 
 ```json

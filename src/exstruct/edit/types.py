@@ -3,14 +3,26 @@
 from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta
+import re
 from typing import Literal
+
+from pydantic import TypeAdapter, ValidationError
+
+_DURATION_ADAPTER = TypeAdapter(timedelta)
+_ISO_DURATION_PATTERN = re.compile(
+    r"^-?P(?:(?P<days>\d+(?:\.\d+)?)D)?"
+    r"(?:T(?:(?P<hours>\d+(?:\.\d+)?)H)?"
+    r"(?:(?P<minutes>\d+(?:\.\d+)?)M)?"
+    r"(?:(?P<seconds>\d+(?:\.\d+)?)S)?)?$"
+)
 
 # Scalar cell payloads. datetime/date/time/timedelta are what openpyxl hands back
 # for date- and duration-formatted cells; without them a patch that merely reads
 # such a cell for its before-snapshot fails validation before doing any work.
 PatchScalar = str | int | float | datetime | date | time | timedelta | None
 
-PatchValueType = Literal["auto", "date"]
+PatchValueType = Literal["auto", "date", "duration"]
+PatchExpectedType = Literal["auto", "date", "duration"]
 
 PatchOpType = Literal[
     "set_value",
@@ -70,6 +82,7 @@ __all__ = [
     "OnConflictPolicy",
     "PatchBackend",
     "PatchEngine",
+    "PatchExpectedType",
     "PatchOpType",
     "PatchScalar",
     "PatchStatus",
@@ -80,7 +93,9 @@ __all__ = [
 ]
 
 
-def coerce_patch_scalar(value: PatchScalar, value_type: PatchValueType) -> PatchScalar:
+def coerce_patch_scalar(
+    value: PatchScalar, value_type: PatchValueType | PatchExpectedType
+) -> PatchScalar:
     """Apply an explicit ``value_type`` hint to a scalar payload.
 
     JSON has no date literal, so a datetime survives serialization only as an ISO
@@ -89,8 +104,25 @@ def coerce_patch_scalar(value: PatchScalar, value_type: PatchValueType) -> Patch
     builder) says "this really is a date".
     """
 
-    if value_type != "date" or not isinstance(value, str):
+    if value_type == "auto" or not isinstance(value, str):
         return value
+    if value_type == "duration":
+        duration_match = _ISO_DURATION_PATTERN.fullmatch(value)
+        if duration_match is None or not any(duration_match.groupdict().values()):
+            raise ValueError(
+                f"value_type='duration' but {value!r} is not an ISO 8601 duration."
+            )
+        try:
+            return _DURATION_ADAPTER.validate_python(value)
+        except ValidationError as exc:
+            raise ValueError(
+                f"value_type='duration' but {value!r} is not an ISO 8601 duration."
+            ) from exc
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+        try:
+            return date.fromisoformat(value)
+        except ValueError:
+            pass
     for parse in (datetime.fromisoformat, date.fromisoformat, time.fromisoformat):
         try:
             return parse(value)

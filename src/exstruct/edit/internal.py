@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from copy import copy
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 import re
 from typing import Any, Protocol, cast, runtime_checkable
@@ -40,6 +40,7 @@ from .types import (
     OnConflictPolicy,
     PatchBackend,
     PatchEngine,
+    PatchExpectedType,
     PatchOpType,
     PatchScalar,
     PatchStatus,
@@ -531,6 +532,10 @@ class PatchOp(BaseModel):
         default=None,
         description="Expected current value for conditional ops (set_value_if, set_formula_if). Operation is skipped if mismatch.",
     )
+    expected_type: PatchExpectedType = Field(
+        default="auto",
+        description="Interpretation hint for expected in set_value_if and set_formula_if: auto, date, or duration. Auto preserves ISO-looking strings as text.",
+    )
     value: PatchScalar = Field(
         default=None,
         description="Value to set. Use null to clear a cell. For set_value and set_value_if.",
@@ -541,7 +546,7 @@ class PatchOp(BaseModel):
     )
     value_type: PatchValueType = Field(
         default="auto",
-        description="Interpretation hint for value. 'date' parses an ISO string into a real date/time cell instead of text (JSON has no date literal). For set_value and set_value_if.",
+        description="Interpretation hint for value. 'date' parses an ISO date/time string and 'duration' parses an ISO 8601 duration instead of writing text. For set_value and set_value_if.",
     )
     formula: str | None = Field(
         default=None,
@@ -826,7 +831,20 @@ class PatchOp(BaseModel):
 
     @model_validator(mode="after")
     def _validate_op(self) -> PatchOp:
+        if self.op not in {"set_value", "set_value_if"} and self.value_type != "auto":
+            raise ValueError(
+                "value_type is supported only for set_value and set_value_if."
+            )
+        if (
+            self.op not in {"set_value_if", "set_formula_if"}
+            and self.expected_type != "auto"
+        ):
+            raise ValueError(
+                "expected_type is supported only for set_value_if and set_formula_if."
+            )
         self.value = coerce_patch_scalar(self.value, self.value_type)
+        if self.op in {"set_value_if", "set_formula_if"}:
+            self.expected = coerce_patch_scalar(self.expected, self.expected_type)
         validator = _validator_for_op(self.op)
         if validator is None:
             return self
@@ -2855,7 +2873,7 @@ def _apply_openpyxl_cell_op(
         ), _build_inverse_cell_op(op, cell_ref, before)
     if op.op == "set_value_if":
         if not _values_equal_for_condition(
-            _patch_value_to_primitive(before), op.expected
+            _patch_value_to_primitive(before), op.expected, op.expected_type
         ):
             return _build_skipped_result(op, index, cell_ref, before), None
         after = _set_cell_value(cell, op.value, auto_formula, op_name="set_value_if")
@@ -2863,7 +2881,9 @@ def _apply_openpyxl_cell_op(
             op, index, cell_ref, before, after
         ), _build_inverse_cell_op(op, cell_ref, before)
     formula_if = _require_formula(op.formula, "set_formula_if")
-    if not _values_equal_for_condition(_patch_value_to_primitive(before), op.expected):
+    if not _values_equal_for_condition(
+        _patch_value_to_primitive(before), op.expected, op.expected_type
+    ):
         return _build_skipped_result(op, index, cell_ref, before), None
     cell.value = formula_if
     after = PatchValue(kind="formula", value=formula_if)
@@ -3539,8 +3559,16 @@ def _patch_value_to_primitive(value: PatchValue | None) -> PatchScalar:
 def _values_equal_for_condition(
     current: PatchScalar,
     expected: PatchScalar,
+    expected_type: PatchExpectedType = "auto",
 ) -> bool:
     """Compare values for conditional update checks."""
+    if (
+        expected_type == "date"
+        and isinstance(current, datetime)
+        and isinstance(expected, date)
+        and not isinstance(expected, datetime)
+    ):
+        return current.date() == expected and current.time() == time.min
     return current == expected
 
 
@@ -3568,7 +3596,13 @@ def _build_inverse_cell_op(
         value=before.value,
         # Without the hint the ISO string this serializes to replays as text,
         # silently downgrading a date cell on undo.
-        value_type="date" if isinstance(before.value, datetime | date | time) else "auto",
+        value_type=(
+            "duration"
+            if isinstance(before.value, timedelta)
+            else "date"
+            if isinstance(before.value, datetime | date | time)
+            else "auto"
+        ),
     )
 
 
@@ -4612,7 +4646,7 @@ def _apply_xlwings_cell_op(
         )
     if op.op == "set_value_if":
         if not _values_equal_for_condition(
-            _patch_value_to_primitive(before), op.expected
+            _patch_value_to_primitive(before), op.expected, op.expected_type
         ):
             return _build_skipped_result(op, index, cell_ref, before)
         after = _set_xlwings_cell_value(
@@ -4623,7 +4657,9 @@ def _apply_xlwings_cell_op(
         )
         return _build_cell_result(op, index, cell_ref, before, after)
     formula_if = _require_formula(op.formula, "set_formula_if")
-    if not _values_equal_for_condition(_patch_value_to_primitive(before), op.expected):
+    if not _values_equal_for_condition(
+        _patch_value_to_primitive(before), op.expected, op.expected_type
+    ):
         return _build_skipped_result(op, index, cell_ref, before)
     rng.formula = formula_if
     return _build_cell_result(
