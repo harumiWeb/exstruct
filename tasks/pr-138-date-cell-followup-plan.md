@@ -20,7 +20,7 @@
 ## Validation record
 
 - Initial validation: PR #138 checks report 11 passed and 0 failed as observed during this follow-up; this is historical PR CI, not validation of the new local branch.
-- ADR review: ADR required by the public-contract criteria; ADR-0016 was added as proposed, linted with all required sections/evidence/trade-offs, reviewed for policy overlap and implementation alignment, and the index artifacts were synchronized. No outstanding structural or design findings remain; residual limitation is no COM runtime execution.
+- ADR review: ADR required by the public-contract criteria; ADR-0017 was added as proposed, linted with all required sections/evidence/trade-offs, reviewed for policy overlap and implementation alignment, and the index artifacts were synchronized. No outstanding structural or design findings remain; residual limitation is no COM runtime execution.
 - Local verification: focused datetime tests 40 passed; edit/CLI/MCP regression selection 459 passed; strict unit suite 1178 passed, 1 skipped, 12 deselected, 84.90% coverage; full ruff and strict mypy passed; `git diff --check` passed (Git emitted only a line-ending normalization warning).
 - Documentation build: `mkdocs build` succeeded with a pre-existing warning that `docs/generated/models.md` is absent from the nav; `mkdocs build --strict` therefore fails on that warning. The missing file is a generated artifact not changed by this work.
 - Runtime boundary: Excel COM and render-marked tests were not run; the 12 deselected tests are outside this unit command. PR #138 remote checks are historical and separate from local results.

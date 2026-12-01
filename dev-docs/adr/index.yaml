@@ -245,10 +245,10 @@ adrs:
       - dev-docs/specs/excel-extraction.md
       - dev-docs/specs/hybrid-color-extraction.md
       - dev-docs/specs/extraction-performance.md
-  - id: ADR-0016
+  - id: ADR-0017
     title: Typed Date and Duration Patch Values
     status: proposed
-    path: dev-docs/adr/ADR-0016-typed-date-and-duration-patch-values.md
+    path: dev-docs/adr/ADR-0017-typed-date-and-duration-patch-values.md
     primary_domain: editing
     domains:
       - editing

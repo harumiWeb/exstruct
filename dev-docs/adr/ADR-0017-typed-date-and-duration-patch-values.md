@@ -1,4 +1,4 @@
-# ADR-0016: Typed Date and Duration Patch Values
+# ADR-0017: Typed Date and Duration Patch Values
 
 ## Status
 
