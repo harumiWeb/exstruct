@@ -15,6 +15,10 @@
 - このbranchの日付セルADRは別ファイル名ながら同じ`ADR-0016`番号を使っていたため、同時採用時にADR IDとindex keyが衝突する。
 - 全リポジトリで`ADR-0017`および対応filenameが未使用であることを調べ、日付セル側だけを`ADR-0017-typed-date-and-duration-patch-values.md`へ改番した。macOS側branch・commitと過去の既存ADR本文は変更していない。
 - README/index/decision-map、計画メモ、報告、ADR filename/title/pathを同期し、日付セル側の古い`ADR-0016`参照が残っていないことを検索で確認した。
+- 改番後のレビュー対象commitは`0917c90eebe4470cb9ba3f4c8a347df43a9ef05e`、baseは`8e6b2f86e03e90a42a2d4ad8c2c4a694dada0fa5`。
+- base以降のレビュー対象履歴: `4ff2357c1a04662d016b22b9727fbc904e321f1b`（元PR commitをcherry-pick）、`a0c3a209af1d978b042d5c5c935acbc185d01021`（実装）、`14837a16f9b6a3128562597da913d4ce6186da07`（作業報告）、`0917c90eebe4470cb9ba3f4c8a347df43a9ef05e`（ADR番号衝突解消）。
+- 確認: macOS側差分がADR-0016を使うこと、ADR-0017が改番前に未使用だったこと、改番後のREADME/index/decision-mapとファイル参照、`git diff --check`、`mkdocs build`、index consistency check。commit hooks成功。docsだけの変更のためunit suiteは再実行していない。
+- 続くこの報告更新commitは文書のみで、上記`0917c90...`がコードおよびADR番号調整のレビュー対象commitである。最終branch tipはworker completion recordにも記録する。
 
 ## 実装内容
 
