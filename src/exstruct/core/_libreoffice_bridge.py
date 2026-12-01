@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
 import sys
 import time
@@ -236,6 +237,43 @@ def _resolve_context(host: str, port: int, *, timeout_sec: float = 15.0) -> _Uno
             if time.monotonic() >= deadline:
                 raise
             time.sleep(0.1)
+
+
+def run_in_office() -> None:
+    """Run both extraction passes inside soffice using profile-local JSON IPC."""
+
+    profile_dir = Path(__file__).resolve().parents[3]
+    request_path = profile_dir / "exstruct-request.json"
+    result_path = profile_dir / "exstruct-result.json"
+    request = json.loads(request_path.read_text(encoding="utf-8"))
+    if (
+        not isinstance(request, dict)
+        or set(request) != {"version", "file", "kinds"}
+        or type(request["version"]) is not int
+        or request["version"] != 1
+        or not isinstance(request["file"], str)
+        or not Path(request["file"]).is_absolute()
+        or request["kinds"] != ["draw-page", "charts"]
+    ):
+        raise ValueError("Invalid ExStruct LibreOffice request schema.")
+
+    ctx = cast(_UnoContext, uno.getComponentContext())
+    desktop = cast(
+        _Desktop,
+        ctx.ServiceManager.createInstanceWithContext("com.sun.star.frame.Desktop", ctx),
+    )
+    doc = _load_document(desktop, Path(request["file"]))
+    try:
+        result = {
+            "version": 1,
+            "draw-page": _extract_draw_page_payload(doc),
+            "charts": _extract_chart_payload(doc),
+        }
+    finally:
+        _close_document(doc)
+    temp_result = result_path.with_suffix(".tmp")
+    temp_result.write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
+    os.replace(temp_result, result_path)
 
 
 def _load_document(desktop: _Desktop, file_path: Path) -> _SpreadsheetDocument:

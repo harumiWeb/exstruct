@@ -85,9 +85,9 @@ Optional extras:
 
 Platform note:
 
+- On macOS, ExStruct runs its bridge through LibreOffice's Python Script Provider in an isolated temporary profile; it does not launch LibreOffice's bundled Python directly.
 - On Debian/Ubuntu/WSL, install LibreOffice together with `python3-uno`. ExStruct probes a compatible system Python automatically for `mode=libreoffice`; if your environment needs an explicit interpreter, set `EXSTRUCT_LIBREOFFICE_PYTHON_PATH=/usr/bin/python3`.
-- LibreOffice Python detection now runs the bundled bridge in `--probe` mode before selection. An incompatible `EXSTRUCT_LIBREOFFICE_PYTHON_PATH` fails fast instead of surfacing a delayed bridge `SyntaxError` during extraction.
-- If the isolated temporary LibreOffice profile fails before the UNO socket becomes ready, ExStruct retries once with the shared/default LibreOffice profile as a compatibility fallback and reports per-attempt startup detail if both launches fail.
+- On Windows and Linux, ExStruct runs the bundled bridge with a compatible Python runtime and connects to LibreOffice through a UNO socket. If the isolated profile fails before the socket is ready, it retries once with the shared/default profile and reports per-attempt details if both launches fail.
 
 ## Quick Start CLI
 

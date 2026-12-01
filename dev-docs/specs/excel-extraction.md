@@ -21,6 +21,10 @@ This document summarizes the current specification for Excel extraction processi
 6. `libreoffice` retains its OOXML rich baseline and optional LibreOffice
    enrichment; `standard` / `verbose` retain their COM behavior. `.xls`
    selection and behavior are unchanged.
+   On macOS, LibreOffice enrichment runs the Python bridge through the
+   Script Provider in an isolated temporary profile, with request/result JSON
+   files and one `soffice` process per workbook. Windows and Linux retain the
+   external Python + UNO socket bridge.
 7. When COM succeeds, `colors_map` is overwritten with COM results.
 
 ## Workbook Resource Lifetime

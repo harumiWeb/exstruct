@@ -81,9 +81,9 @@ pip install exstruct
 
 プラットフォーム注意:
 
-- Debian/Ubuntu/WSL で `mode=libreoffice` を使う場合、 LibreOffice と `python3-uno` を一緒に導入してください。`mode=libreoffice` は互換な system Python を自動検出し、必要なら `EXSTRUCT_LIBREOFFICE_PYTHON_PATH=/usr/bin/python3` で明示指定できます。
-- LibreOffice 用 Python の検出では、候補 interpreter に対して bundled bridge の `--probe` を実行してから採用します。互換性のない `EXSTRUCT_LIBREOFFICE_PYTHON_PATH` は、抽出中の遅延 `SyntaxError` ではなく早期の互換性エラーとして失敗します。
-- 一時的な孤立 LibreOffice profile で UNO socket の起動に失敗した場合、ExStruct は互換性 fallback として shared/default profile で 1 回だけ再試行し、両方失敗したときは各試行の起動詳細をエラーに含めます。
+- macOS では、LibreOffice 付属 Python を直接起動せず、隔離された一時 profile 内の Python Script Provider から bridge を実行します。
+- Debian/Ubuntu/WSL で `mode=libreoffice` を使う場合、LibreOffice と `python3-uno` を一緒に導入してください。互換な system Python を自動検出し、必要なら `EXSTRUCT_LIBREOFFICE_PYTHON_PATH=/usr/bin/python3` で明示指定できます。
+- Windows と Linux では、互換な Python runtime から bundled bridge を実行し、UNO socket 経由で LibreOffice に接続します。一時 profile で socket が起動しない場合は shared/default profile で 1 回再試行し、両方失敗したときは各試行の詳細をエラーに含めます。
 
 ## クイックスタート CLI
 

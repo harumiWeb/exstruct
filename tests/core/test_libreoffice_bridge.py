@@ -225,6 +225,24 @@ def test_bridge_main_returns_after_handshake(monkeypatch: MonkeyPatch) -> None:
     assert calls == {"host": "127.0.0.1", "port": 2002, "timeout_sec": 2.5}
 
 
+def test_script_provider_rejects_invalid_request_schema(
+    monkeypatch: MonkeyPatch, tmp_path: Path
+) -> None:
+    module = _load_bridge_module(monkeypatch)
+    script_path = tmp_path / "user" / "Scripts" / "python" / "exstruct_bridge.py"
+    script_path.parent.mkdir(parents=True)
+    script_path.touch()
+    module.__file__ = str(script_path)
+    profile_dir = tmp_path
+    (profile_dir / "exstruct-request.json").write_text(
+        '{"version": true, "file": "/tmp/book.xlsx", "kinds": ["draw-page", "charts"]}',
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="Invalid ExStruct LibreOffice request schema"):
+        module.run_in_office()
+
+
 def test_bridge_main_reads_file_path_from_stdin(
     monkeypatch: MonkeyPatch, tmp_path: Path
 ) -> None:
