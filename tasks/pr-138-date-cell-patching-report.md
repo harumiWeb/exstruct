@@ -51,3 +51,13 @@
 - Excel COMとrender-marked実環境テストは実施していない。unit suiteではその種の12件を除外した。
 - PR #138のremote checksは調査時点で11 passed / 0 failedだったが、これは旧headの結果であり今回のローカル変更のCI結果ではない。
 - 元PRの実装・テスト・commit来歴を最新main上のbranchに保持した。第三者forkへのpush、GitHubコメント/review、PR close/merge、version/tag/release操作はしていない。
+
+## Pass1 P2 follow-up: ISO 8601週形式duration
+
+- 独立review Pass1所見を有効と判定した。frozen `41dde94a3c3dbfc227052683a5d65affd6e40eb5`で`coerce_patch_scalar("P1W", "duration")`が`ValueError`となり、`TypeAdapter(timedelta)`は7日を返すことを再現した。ADR-0017のISO 8601 duration契約に対する欠落だった。
+- `_ISO_DURATION_PATTERN`に週単独形式`PnW`を追加し、既存の日・時分秒形式と排他的にした。Pydantic adapterが解釈できる月・年、週との複合表記、自由形式は正規表現gateで拒否する。既存の負数/小数固定長期間の扱いと`auto`文字列保持は維持した。
+- 回帰を追加し、両PatchOpモデルの`value_type`/`expected_type`で7日へ変換する経路、`set_value`書込み、`set_value_if`/`set_formula_if`条件一致、format保持、禁止形式を確認した。既存の日・時分秒duration JSON Undoも同suiteで再検証した。
+- 実装・テスト・計画のcommit: `8204159dd7e1819845bd681404e297efc75baf85`（`fix: accept ISO week durations in patch hints`）。branch baseは`8e6b2f86e03e90a42a2d4ad8c2c4a694dada0fa5`。baseからの履歴は元PR由来`4ff2357c1a04662d016b22b9727fbc904e321f1b`、実装`a0c3a209af1d978b042d5c5c935acbc185d01021`、報告`14837a16f9b6a3128562597da913d4ce6186da07`、ADR衝突調整`0917c90eebe4470cb9ba3f4c8a347df43a9ef05e`、履歴記録`41dde94a3c3dbfc227052683a5d65affd6e40eb5`、今回修正`8204159dd7e1819845bd681404e297efc75baf85`。
+- 検証: `uv run pytest tests/edit/test_datetime_cells.py -q` — 60 passed; `uv run --frozen --all-extras --dev pytest -m "not com and not render" -q --cov=exstruct --cov-report=xml --cov-fail-under=80` — 1198 passed, 1 skipped, 12 deselected, 85.01% coverage; `uv run ruff check .`, `uv run mypy src/exstruct --strict`, `uv run pre-commit run -a`, `git diff --check` — all passed. Commit hooks also passed.
+- Excel COM/render実機は実行せず、unit suiteでも該当12件を除外した。今回headのremote CIは未確認。docsは変更しておらず、MkDocsを再実行していない。従前の記録どおり`mkdocs build --strict`には未生成`docs/generated/models.md`の既存warningがある。
+- Pass1所見のDisposition: **P2妥当、修正済み**。Pass2はcoordinatorがこの修正範囲に限定して実施する。
