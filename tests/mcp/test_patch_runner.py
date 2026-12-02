@@ -492,6 +492,7 @@ def test_run_patch_xlsm_openpyxl_uses_keep_vba(
         def __init__(self, value: str | int | float | None) -> None:
             self.value = value
             self.data_type: str | None = None
+            self.number_format = "General"
 
     class FakeSheet:
         def __init__(self) -> None:

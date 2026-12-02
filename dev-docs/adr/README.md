@@ -51,3 +51,4 @@ ADRs record what was decided, under which constraints, and which trade-offs were
 | `ADR-0014` | Retain File-First COM Extraction | `proposed` | `performance` |
 | `ADR-0015` | Hybrid Rendered Color Extraction | `proposed` | `performance` |
 | `ADR-0016` | Use LibreOffice Script Provider on macOS | `proposed` | `backend` |
+| `ADR-0017` | Typed Date and Duration Patch Values | `proposed` | `editing` |

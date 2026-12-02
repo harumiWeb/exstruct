@@ -260,3 +260,22 @@ adrs:
     related_specs:
       - dev-docs/specs/excel-extraction.md
       - dev-docs/adr/ADR-0002-rich-backend-fallback-policy.md
+  - id: ADR-0017
+    title: Typed Date and Duration Patch Values
+    status: proposed
+    path: dev-docs/adr/ADR-0017-typed-date-and-duration-patch-values.md
+    primary_domain: editing
+    domains:
+      - editing
+      - api
+      - cli
+      - mcp
+      - compatibility
+    supersedes: []
+    superseded_by: []
+    related_specs:
+      - dev-docs/specs/editing-api.md
+      - dev-docs/specs/editing-cli.md
+      - docs/api.md
+      - docs/cli.md
+      - docs/mcp.md

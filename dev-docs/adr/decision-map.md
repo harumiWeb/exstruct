@@ -54,6 +54,7 @@ This document is a human-readable map for navigating ADRs by domain.
 - `ADR-0016` Use LibreOffice Script Provider on macOS (`proposed`)
 - `ADR-0014` Retain File-First COM Extraction (`proposed`)
 - `ADR-0015` Hybrid Rendered Color Extraction (`proposed`)
+- `ADR-0017` Typed Date and Duration Patch Values (`proposed`)
 
 - `ADR-0003` Output Serialization Omission Policy (`accepted`)
 - `ADR-0004` Patch Backend Selection Policy (`accepted`)
@@ -78,6 +79,7 @@ This document is a human-readable map for navigating ADRs by domain.
 - `ADR-0004` Patch Backend Selection Policy (`accepted`)
 - `ADR-0005` PathPolicy Safety Boundary (`accepted`)
 - `ADR-0006` Public Edit API and Host-Owned Safety Boundary (`accepted`)
+- `ADR-0017` Typed Date and Duration Patch Values (`proposed`)
 
 ## safety
 
@@ -89,6 +91,7 @@ This document is a human-readable map for navigating ADRs by domain.
 - `ADR-0006` Public Edit API and Host-Owned Safety Boundary (`accepted`)
 - `ADR-0007` Editing CLI as Public Operational Interface (`accepted`)
 - `ADR-0009` Single CLI Skill for Agent Workflows (`proposed`)
+- `ADR-0017` Typed Date and Duration Patch Values (`proposed`)
 
 ## agents
 
@@ -97,12 +100,14 @@ This document is a human-readable map for navigating ADRs by domain.
 ## api
 
 - `ADR-0006` Public Edit API and Host-Owned Safety Boundary (`accepted`)
+- `ADR-0017` Typed Date and Duration Patch Values (`proposed`)
 
 ## cli
 
 - `ADR-0007` Editing CLI as Public Operational Interface (`accepted`)
 - `ADR-0008` Extraction CLI Runtime Capability Validation (`accepted`)
 - `ADR-0009` Single CLI Skill for Agent Workflows (`proposed`)
+- `ADR-0017` Typed Date and Duration Patch Values (`proposed`)
 
 ## Supersession Relationships
 
