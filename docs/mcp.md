@@ -625,6 +625,17 @@ Example tool call:
   - Input: `op`
   - Output: `required`, `optional`, `constraints`, `example`, `aliases`
 
+For date/time or elapsed-duration values in JSON patch ops, use `value_type`
+with `set_value` / `set_value_if`, or `expected_type` with `set_value_if` /
+`set_formula_if`. `date` parses ISO date/time strings and `duration` parses ISO
+8601 standalone week or day/time durations; calendar months/years and mixed week
+forms are excluded. The default `auto` leaves strings unchanged. `set_value`
+and `set_formula` also accept `number_format`, which inverse operations use to
+restore the original cell display format. Typed temporal values preserve
+same-family custom formats and select a compatible calendar, clock, or elapsed
+duration format when needed. The op schemas returned here and by
+`exstruct ops describe` list these fields.
+
 Examples:
 
 ```json

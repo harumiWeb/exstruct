@@ -125,6 +125,18 @@ Key points:
   MCP patch contract in Phase 1.
 - Use `list_patch_op_schemas()` / `get_patch_op_schema()` to inspect the public
   operation schema programmatically.
+- Patch cell values support Python `datetime`, `date`, `time`, and `timedelta`
+  scalars. JSON callers can set `value_type="date"` or `"duration"` on
+  `set_value` / `set_value_if`, and `expected_type` on conditional operations.
+  The default `"auto"` keeps ISO-looking strings as text, including in
+  conditional comparisons.
+- The `duration` hint accepts standalone ISO week durations or day/time
+  durations; calendar months/years and mixed week forms are excluded. `set_value`
+  and `set_formula` accept `number_format` so generated JSON inverse ops can
+  restore the original cell format, including `General`.
+- Typed temporal values select a compatible calendar, clock, or elapsed-time
+  format when the existing cell format belongs to another family, while
+  preserving custom formats within the same family.
 - The matching operational CLI is `exstruct patch`, `exstruct make`,
   `exstruct ops`, and `exstruct validate`.
 
