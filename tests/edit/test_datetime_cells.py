@@ -5,11 +5,13 @@ from __future__ import annotations
 from datetime import date, datetime, time, timedelta
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 from openpyxl import Workbook, load_workbook
 import pytest
 
 from exstruct.edit import PatchOp, PatchRequest, patch_workbook
+import exstruct.edit.internal as internal_edit
 from exstruct.edit.internal import PatchOp as InternalPatchOp
 from exstruct.edit.models import PatchOp as EnginePatchOp
 from exstruct.edit.op_schema import get_patch_op_schema
@@ -343,6 +345,163 @@ def test_inverse_json_round_trip_restores_datetime_time_and_duration(
     assert restored.number_format == number_format
 
 
+def test_inverse_json_round_trip_restores_general_format_for_numeric_value(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "source.xlsx"
+    patched = tmp_path / "patched.xlsx"
+    undone = tmp_path / "undone.xlsx"
+    workbook = Workbook()
+    workbook.active["A1"] = 42
+    workbook.save(source)
+    workbook.close()
+
+    forward = patch_workbook(
+        PatchRequest(
+            xlsx_path=source,
+            out_dir=tmp_path,
+            out_name="patched.xlsx",
+            ops=[
+                PatchOp(
+                    op="set_value",
+                    sheet="Sheet",
+                    cell="A1",
+                    value="2025-01-02",
+                    value_type="date",
+                )
+            ],
+            backend="openpyxl",
+            return_inverse_ops=True,
+        )
+    )
+    assert forward.error is None
+    assert forward.inverse_ops[0].number_format == "General"
+    serialized = json.loads(
+        json.dumps([op.model_dump(mode="json") for op in forward.inverse_ops])
+    )
+    reverse = patch_workbook(
+        PatchRequest(
+            xlsx_path=patched,
+            out_dir=tmp_path,
+            out_name="undone.xlsx",
+            ops=[PatchOp.model_validate(item) for item in serialized],
+            backend="openpyxl",
+        )
+    )
+    assert reverse.error is None
+    restored = load_workbook(undone)["Sheet"]["A1"]
+    assert restored.value == 42
+    assert restored.data_type == "n"
+    assert restored.number_format == "General"
+
+
+def test_inverse_json_round_trip_restores_formula_and_custom_format(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "source.xlsx"
+    patched = tmp_path / "patched.xlsx"
+    undone = tmp_path / "undone.xlsx"
+    workbook = Workbook()
+    sheet = workbook.active
+    assert sheet is not None
+    sheet["A1"] = "=1+1"
+    sheet["A1"].number_format = "0.000"
+    workbook.save(source)
+    workbook.close()
+
+    forward = patch_workbook(
+        PatchRequest(
+            xlsx_path=source,
+            out_dir=tmp_path,
+            out_name="patched.xlsx",
+            ops=[PatchOp(op="set_value", sheet="Sheet", cell="A1", value=42)],
+            backend="openpyxl",
+            return_inverse_ops=True,
+        )
+    )
+    assert forward.error is None
+    assert forward.inverse_ops[0].op == "set_formula"
+    assert forward.inverse_ops[0].number_format == "0.000"
+    reverse = patch_workbook(
+        PatchRequest(
+            xlsx_path=patched,
+            out_dir=tmp_path,
+            out_name="undone.xlsx",
+            ops=[
+                PatchOp.model_validate(op.model_dump(mode="json"))
+                for op in forward.inverse_ops
+            ],
+            backend="openpyxl",
+        )
+    )
+    assert reverse.error is None
+    restored = load_workbook(undone, data_only=False)["Sheet"]["A1"]
+    assert restored.value == "=1+1"
+    assert restored.number_format == "0.000"
+
+
+@pytest.mark.parametrize(
+    ("value", "original_format", "expected_format", "expected_value"),
+    [
+        (
+            timedelta(days=7),
+            "yyyy-mm-dd",
+            "[h]:mm:ss",
+            timedelta(days=7),
+        ),
+        (time(3, 4, 5), "[h]:mm:ss", "hh:mm:ss", time(3, 4, 5)),
+        (
+            date(2025, 1, 2),
+            "[h]:mm:ss",
+            "yyyy-mm-dd",
+            datetime(2025, 1, 2),
+        ),
+        (
+            timedelta(hours=3),
+            "[h]:mm:ss.000",
+            "[h]:mm:ss.000",
+            timedelta(hours=3),
+        ),
+        (
+            datetime(2025, 1, 2, 3, 4, 5),
+            "dd mmm yyyy h:mm",
+            "dd mmm yyyy h:mm",
+            datetime(2025, 1, 2, 3, 4, 5),
+        ),
+    ],
+)
+def test_typed_temporal_write_changes_only_incompatible_format_family(
+    tmp_path: Path,
+    value: date | datetime | time | timedelta,
+    original_format: str,
+    expected_format: str,
+    expected_value: datetime | time | timedelta,
+) -> None:
+    source = tmp_path / "source.xlsx"
+    output = tmp_path / "output.xlsx"
+    workbook = Workbook()
+    sheet = workbook.active
+    assert sheet is not None
+    sheet["A1"] = "old"
+    sheet["A1"].number_format = original_format
+    workbook.save(source)
+    workbook.close()
+
+    result = patch_workbook(
+        PatchRequest(
+            xlsx_path=source,
+            out_dir=tmp_path,
+            out_name="output.xlsx",
+            ops=[PatchOp(op="set_value", sheet="Sheet", cell="A1", value=value)],
+            backend="openpyxl",
+        )
+    )
+    assert result.error is None
+    restored = load_workbook(output)["Sheet"]["A1"]
+    assert restored.value == expected_value
+    assert restored.number_format == expected_format
+
+
 @pytest.mark.parametrize(
     ("value", "number_format", "expected_json", "expected_type"),
     [
@@ -472,6 +631,17 @@ def test_conditional_null_expected_still_matches_empty_cell(tmp_path: Path) -> N
             },
             "value_type",
         ),
+        (
+            {
+                "op": "set_value_if",
+                "sheet": "Sheet1",
+                "cell": "A1",
+                "expected": "old",
+                "value": "new",
+                "number_format": "0.00",
+            },
+            "number_format",
+        ),
     ],
 )
 def test_both_patch_models_reject_hints_on_unsupported_operations(
@@ -550,6 +720,225 @@ def test_conditional_hint_schema_matches_supported_operations() -> None:
     assert set_value_if is not None
     assert {"expected_type", "value_type"}.issubset(set_value_if.optional)
     assert set_formula_if is not None and "expected_type" in set_formula_if.optional
+    assert set_value is not None and "number_format" in set_value.optional
+    set_formula = get_patch_op_schema("set_formula")
+    assert set_formula is not None and "number_format" in set_formula.optional
+    assert "number_format" not in set_value_if.optional
     model_schema = EnginePatchOp.model_json_schema()
     assert "expected_type" in model_schema["properties"]
     assert "value_type" in model_schema["properties"]
+    assert "number_format" in model_schema["properties"]
+
+
+@pytest.mark.parametrize("model", [InternalPatchOp, EnginePatchOp])
+@pytest.mark.parametrize("op_name", ["set_value", "set_formula"])
+def test_both_patch_models_accept_number_format_for_cell_restore(
+    model: type[InternalPatchOp] | type[EnginePatchOp], op_name: str
+) -> None:
+    payload: dict[str, object] = {
+        "op": op_name,
+        "sheet": "Sheet1",
+        "cell": "A1",
+        "number_format": "General",
+    }
+    if op_name == "set_value":
+        payload["value"] = 42
+    else:
+        payload["formula"] = "=1+1"
+    operation = model.model_validate(payload)
+    assert operation.number_format == "General"
+
+
+class _FakeXlwingsRange:
+    def __init__(
+        self,
+        value: object,
+        number_format: str,
+        value2: object,
+        formula: str | None = None,
+    ) -> None:
+        self._value = value
+        self.number_format = number_format
+        self.api = SimpleNamespace(Value2=value2)
+        self.raw_value = value2
+        self.formula = formula
+
+    @property
+    def value(self) -> object:
+        return self._value
+
+    @value.setter
+    def value(self, value: object) -> None:
+        self._value = value
+        self.api.Value2 = value
+        self.raw_value = value
+
+
+class _FakeXlwingsSheet:
+    def __init__(self, cell: _FakeXlwingsRange) -> None:
+        self.cell = cell
+
+    def range(self, _cell: str) -> _FakeXlwingsRange:
+        return self.cell
+
+
+@pytest.mark.parametrize(
+    ("value", "original_format", "expected_value", "expected_format"),
+    [
+        (time(3, 4, 5), "yyyy-mm-dd", 11_045 / 86_400, "hh:mm:ss"),
+        (
+            time(3, 4, 5, 500_000),
+            "General",
+            11_045.5 / 86_400,
+            "hh:mm:ss",
+        ),
+        (
+            timedelta(days=-1, hours=3),
+            "hh:mm:ss",
+            -75_600 / 86_400,
+            "[h]:mm:ss",
+        ),
+        (
+            timedelta(seconds=1, microseconds=500_000),
+            "General",
+            1.5 / 86_400,
+            "[h]:mm:ss",
+        ),
+        (
+            time(3, 4, 5),
+            "hh:mm:ss.000",
+            11_045 / 86_400,
+            "hh:mm:ss.000",
+        ),
+        (date(2025, 1, 2), "dd mmm yyyy", date(2025, 1, 2), "dd mmm yyyy"),
+        (
+            datetime(2025, 1, 2, 3, 4, 5),
+            "General",
+            datetime(2025, 1, 2, 3, 4, 5),
+            "yyyy-mm-dd hh:mm:ss",
+        ),
+        (42, "General", 42, "General"),
+        ("text", "General", "text", "General"),
+    ],
+)
+def test_xlwings_temporal_values_use_excel_serials_and_compatible_formats(
+    value: object,
+    original_format: str,
+    expected_value: object,
+    expected_format: str,
+) -> None:
+    cell = _FakeXlwingsRange(None, original_format, None)
+    result = internal_edit._set_xlwings_cell_value(
+        cell, value, False, op_name="set_value"
+    )
+    assert result.value == value
+    if isinstance(expected_value, float):
+        assert cell.value == pytest.approx(expected_value)
+    else:
+        assert cell.value == expected_value
+    assert cell.number_format == expected_format
+
+
+@pytest.mark.parametrize("conditional_op", ["set_value_if", "set_formula_if"])
+@pytest.mark.parametrize("matches", [True, False])
+def test_xlwings_conditional_ops_compare_elapsed_duration_serial(
+    conditional_op: str, matches: bool
+) -> None:
+    cell = _FakeXlwingsRange(
+        datetime(1900, 1, 7),
+        "[h]:mm:ss",
+        7 if matches else 6,
+    )
+    payload: dict[str, object] = {
+        "op": conditional_op,
+        "sheet": "Sheet1",
+        "cell": "A1",
+        "expected": "P1W",
+        "expected_type": "duration",
+    }
+    if conditional_op == "set_value_if":
+        payload["value"] = "updated"
+    else:
+        payload["formula"] = "=1+1"
+    operation = InternalPatchOp.model_validate(payload)
+
+    result = internal_edit._apply_xlwings_cell_op(
+        _FakeXlwingsSheet(cell), operation, 0, False
+    )
+
+    assert result.status == ("applied" if matches else "skipped")
+    if matches:
+        if conditional_op == "set_value_if":
+            assert cell.value == "updated"
+        else:
+            assert cell.formula == "=1+1"
+
+
+def test_xlwings_conditional_time_expectation_matches_time_family() -> None:
+    cell = _FakeXlwingsRange(
+        datetime(1899, 12, 30, 3, 4, 5),
+        "hh:mm:ss",
+        11_045 / 86_400,
+    )
+    operation = InternalPatchOp.model_validate(
+        {
+            "op": "set_value_if",
+            "sheet": "Sheet1",
+            "cell": "A1",
+            "expected": "03:04:05",
+            "expected_type": "date",
+            "value": "updated",
+        }
+    )
+    result = internal_edit._apply_xlwings_cell_op(
+        _FakeXlwingsSheet(cell), operation, 0, False
+    )
+    assert result.status == "applied"
+    assert cell.value == "updated"
+
+
+def test_openpyxl_time_expectation_does_not_ignore_datetime_date_component() -> None:
+    assert not internal_edit._values_equal_for_condition(
+        datetime(2025, 1, 2, 3, 4, 5), time(3, 4, 5), "date"
+    )
+
+
+@pytest.mark.parametrize(
+    ("number_format", "expected_status"),
+    [("yyyy-mm-dd", "applied"), ("General", "skipped")],
+)
+def test_xlwings_conditional_date_requires_calendar_format_family(
+    number_format: str, expected_status: str
+) -> None:
+    cell = _FakeXlwingsRange(datetime(2025, 1, 2), number_format, 45_659)
+    operation = InternalPatchOp.model_validate(
+        {
+            "op": "set_formula_if",
+            "sheet": "Sheet1",
+            "cell": "A1",
+            "expected": "2025-01-02",
+            "expected_type": "date",
+            "formula": "=1+1",
+        }
+    )
+    result = internal_edit._apply_xlwings_cell_op(
+        _FakeXlwingsSheet(cell), operation, 0, False
+    )
+    assert result.status == expected_status
+    assert (cell.formula == "=1+1") == (expected_status == "applied")
+
+
+def test_xlwings_auto_conditional_comparison_keeps_raw_value_semantics() -> None:
+    cell = _FakeXlwingsRange(42, "General", 42)
+    operation = InternalPatchOp(
+        op="set_value_if",
+        sheet="Sheet1",
+        cell="A1",
+        expected=42,
+        value="updated",
+    )
+    result = internal_edit._apply_xlwings_cell_op(
+        _FakeXlwingsSheet(cell), operation, 0, False
+    )
+    assert result.status == "applied"
+    assert cell.value == "updated"

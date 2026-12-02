@@ -25,13 +25,21 @@ those entry points.
   scalar values in patch snapshots and Python patch operations.
 - Add `value_type` values `auto`, `date`, and `duration` for `set_value` and
   `set_value_if`. `auto` is the default and leaves strings unchanged; `date`
-  parses an ISO date/time string, and `duration` parses an ISO 8601 duration.
+  parses an ISO date/time string, and `duration` parses the fixed-length ISO
+  8601 subset: standalone week durations (for example, `P1W`) or day/time
+  durations (for example, `P2DT3H4M5S`). Calendar months, calendar years, and
+  week components mixed with day/time components are excluded.
 - Add `expected_type` values `auto`, `date`, and `duration` for `set_value_if`
   and `set_formula_if`, so JSON expectations can be parsed before comparison.
   `auto` is the default and leaves strings unchanged.
-- Use the matching explicit type hint when generating inverse operations for
-  temporal before-values, so JSON round trips preserve the original scalar and
-  cell number format on undo.
+- Generate inverse operations with the original cell `number_format` for every
+  before-value, including numbers, text, formulas, and empty cells. Use the
+  matching explicit type hint for temporal before-values so JSON round trips
+  restore both the scalar type and display format.
+- Allow `number_format` only on `set_value` and `set_formula` so JSON inverse
+  operations can restore the original format. When a typed temporal write
+  changes format family, choose a compatible default; preserve custom formats
+  within the same calendar, clock, or elapsed-duration family.
 - Reject non-default hints on operations that do not support them. Keep the
   edit-core models, engine-facing models, mini schemas, CLI, and MCP contracts
   aligned.
@@ -41,11 +49,16 @@ those entry points.
 
 - Date, time, and elapsed-duration cells can be snapshotted and restored
   without silently turning into text after JSON undo serialization.
+- Typed temporal writes display in a compatible format family, and JSON Undo
+  restores the original format for temporal and non-temporal before-values.
 - Callers can write typed temporal scalars and conditionally compare typed cell
   values through CLI/MCP JSON while existing ISO-looking text stays text by
   default.
 - Callers must opt into parsing JSON temporal strings, and the two model
   definitions plus operation metadata must stay synchronized.
+- Duration hint strings follow the documented fixed-length subset; Excel
+  elapsed durations are stored as day serials, and `number_format` can be
+  replayed through scalar/formula cell operations.
 - Typed date/duration values in `set_range_values` remain outside this contract
   until their matrix representation is designed separately.
 

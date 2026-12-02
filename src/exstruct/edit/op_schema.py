@@ -115,11 +115,13 @@ _PATCH_OP_SCHEMA_BY_NAME: dict[str, PatchOpSchema] = {
         op="set_value",
         description="Set a scalar value to one cell.",
         required=["sheet", "cell", "value"],
-        optional=["value_type"],
+        optional=["value_type", "number_format"],
         constraints=[
             "cell target only",
             "use auto_formula=true to allow values starting with '='",
             "value_type is auto (default), date, or duration",
+            "duration accepts standalone ISO week or day/time forms; no month/year or mixed week forms",
+            "number_format is optional and overrides the cell's display format",
         ],
         example={"op": "set_value", "sheet": "Sheet1", "cell": "A1", "value": "Hello"},
     ),
@@ -127,8 +129,11 @@ _PATCH_OP_SCHEMA_BY_NAME: dict[str, PatchOpSchema] = {
         op="set_formula",
         description="Set one formula string to one cell.",
         required=["sheet", "cell", "formula"],
-        optional=[],
-        constraints=["formula must start with '='"],
+        optional=["number_format"],
+        constraints=[
+            "formula must start with '='",
+            "number_format is optional and overrides the cell's display format",
+        ],
         example={
             "op": "set_formula",
             "sheet": "Sheet1",
@@ -180,7 +185,9 @@ _PATCH_OP_SCHEMA_BY_NAME: dict[str, PatchOpSchema] = {
         constraints=[
             "no-op when expected mismatch",
             "expected_type is auto (default), date, or duration",
+            "duration expects standalone ISO week or day/time forms; no month/year or mixed week forms",
             "value_type is auto (default), date, or duration",
+            "duration accepts standalone ISO week or day/time forms; no month/year or mixed week forms",
         ],
         example={
             "op": "set_value_if",
@@ -199,6 +206,7 @@ _PATCH_OP_SCHEMA_BY_NAME: dict[str, PatchOpSchema] = {
             "formula must start with '='",
             "no-op when expected mismatch",
             "expected_type is auto (default), date, or duration",
+            "duration expects standalone ISO week or day/time forms; no month/year or mixed week forms",
         ],
         example={
             "op": "set_formula_if",

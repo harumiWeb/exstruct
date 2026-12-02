@@ -127,6 +127,7 @@ class OpenpyxlCellProtocol(Protocol):
 
     value: PatchScalar
     data_type: str | None
+    number_format: str
     font: OpenpyxlFontProtocol
     fill: OpenpyxlFillProtocol
     border: OpenpyxlBorderProtocol
@@ -255,6 +256,7 @@ class XlwingsRangeProtocol(Protocol):
 
     value: object | None
     formula: str | None
+    number_format: str
     api: object
 
 
@@ -432,7 +434,11 @@ class PatchOp(BaseModel):
     )
     expected_type: PatchExpectedType = Field(
         default="auto",
-        description="Interpretation hint for expected in set_value_if and set_formula_if: auto, date, or duration. Auto preserves ISO-looking strings as text.",
+        description="Interpretation hint for expected in set_value_if and set_formula_if: auto, date, or duration. Duration accepts standalone ISO week or day/time forms only; auto preserves ISO-looking strings as text.",
+    )
+    number_format: str | None = Field(
+        default=None,
+        description="Optional Excel number format for set_value and set_formula. Inverse ops use it to restore the original cell format.",
     )
     value: PatchScalar = Field(
         default=None,
@@ -444,7 +450,7 @@ class PatchOp(BaseModel):
     )
     value_type: PatchValueType = Field(
         default="auto",
-        description="Interpretation hint for value. 'date' parses an ISO date/time string and 'duration' parses an ISO 8601 duration instead of writing text. For set_value and set_value_if.",
+        description="Interpretation hint for value. 'date' parses an ISO date/time string and 'duration' parses standalone ISO week or day/time durations; calendar months/years and mixed week forms are excluded. For set_value and set_value_if.",
     )
     formula: str | None = Field(
         default=None,
@@ -740,6 +746,15 @@ class PatchOp(BaseModel):
             raise ValueError(
                 "expected_type is supported only for set_value_if and set_formula_if."
             )
+        if self.number_format is not None and self.op not in {
+            "set_value",
+            "set_formula",
+        }:
+            raise ValueError(
+                "number_format is supported only for set_value and set_formula."
+            )
+        if self.number_format == "":
+            raise ValueError("number_format must not be empty when provided.")
         self.value = coerce_patch_scalar(self.value, self.value_type)
         if self.op in {"set_value_if", "set_formula_if"}:
             self.expected = coerce_patch_scalar(self.expected, self.expected_type)

@@ -172,6 +172,7 @@ class OpenpyxlCellProtocol(Protocol):
 
     value: PatchScalar
     data_type: str | None
+    number_format: str
     font: OpenpyxlFontProtocol
     fill: OpenpyxlFillProtocol
     border: OpenpyxlBorderProtocol
@@ -300,6 +301,7 @@ class XlwingsRangeProtocol(Protocol):
 
     value: object | None
     formula: str | None
+    number_format: str
     api: object
 
 
@@ -534,7 +536,11 @@ class PatchOp(BaseModel):
     )
     expected_type: PatchExpectedType = Field(
         default="auto",
-        description="Interpretation hint for expected in set_value_if and set_formula_if: auto, date, or duration. Auto preserves ISO-looking strings as text.",
+        description="Interpretation hint for expected in set_value_if and set_formula_if: auto, date, or duration. Duration accepts standalone ISO week or day/time forms only; auto preserves ISO-looking strings as text.",
+    )
+    number_format: str | None = Field(
+        default=None,
+        description="Optional Excel number format for set_value and set_formula. Inverse ops use it to restore the original cell format.",
     )
     value: PatchScalar = Field(
         default=None,
@@ -546,7 +552,7 @@ class PatchOp(BaseModel):
     )
     value_type: PatchValueType = Field(
         default="auto",
-        description="Interpretation hint for value. 'date' parses an ISO date/time string and 'duration' parses an ISO 8601 duration instead of writing text. For set_value and set_value_if.",
+        description="Interpretation hint for value. 'date' parses an ISO date/time string and 'duration' parses standalone ISO week or day/time durations; calendar months/years and mixed week forms are excluded. For set_value and set_value_if.",
     )
     formula: str | None = Field(
         default=None,
@@ -842,6 +848,15 @@ class PatchOp(BaseModel):
             raise ValueError(
                 "expected_type is supported only for set_value_if and set_formula_if."
             )
+        if self.number_format is not None and self.op not in {
+            "set_value",
+            "set_formula",
+        }:
+            raise ValueError(
+                "number_format is supported only for set_value and set_formula."
+            )
+        if self.number_format == "":
+            raise ValueError("number_format must not be empty when provided.")
         self.value = coerce_patch_scalar(self.value, self.value_type)
         if self.op in {"set_value_if", "set_formula_if"}:
             self.expected = coerce_patch_scalar(self.expected, self.expected_type)
@@ -2857,20 +2872,29 @@ def _apply_openpyxl_cell_op(
     if cell_ref is None:
         raise ValueError(f"{op.op} requires cell.")
     cell = sheet[cell_ref]
+    before_number_format = cell.number_format
     before = _openpyxl_cell_value(cell)
 
     if op.op == "set_value":
-        after = _set_cell_value(cell, op.value, auto_formula, op_name="set_value")
+        after = _set_cell_value(
+            cell,
+            op.value,
+            auto_formula,
+            op_name="set_value",
+            number_format=op.number_format,
+        )
         return _build_cell_result(
             op, index, cell_ref, before, after
-        ), _build_inverse_cell_op(op, cell_ref, before)
+        ), _build_inverse_cell_op(op, cell_ref, before, before_number_format)
     if op.op == "set_formula":
         formula = _require_formula(op.formula, "set_formula")
         cell.value = formula
+        if op.number_format is not None:
+            cell.number_format = op.number_format
         after = PatchValue(kind="formula", value=formula)
         return _build_cell_result(
             op, index, cell_ref, before, after
-        ), _build_inverse_cell_op(op, cell_ref, before)
+        ), _build_inverse_cell_op(op, cell_ref, before, before_number_format)
     if op.op == "set_value_if":
         if not _values_equal_for_condition(
             _patch_value_to_primitive(before), op.expected, op.expected_type
@@ -2879,7 +2903,7 @@ def _apply_openpyxl_cell_op(
         after = _set_cell_value(cell, op.value, auto_formula, op_name="set_value_if")
         return _build_cell_result(
             op, index, cell_ref, before, after
-        ), _build_inverse_cell_op(op, cell_ref, before)
+        ), _build_inverse_cell_op(op, cell_ref, before, before_number_format)
     formula_if = _require_formula(op.formula, "set_formula_if")
     if not _values_equal_for_condition(
         _patch_value_to_primitive(before), op.expected, op.expected_type
@@ -2889,7 +2913,7 @@ def _apply_openpyxl_cell_op(
     after = PatchValue(kind="formula", value=formula_if)
     return _build_cell_result(
         op, index, cell_ref, before, after
-    ), _build_inverse_cell_op(op, cell_ref, before)
+    ), _build_inverse_cell_op(op, cell_ref, before, before_number_format)
 
 
 def _set_cell_value(
@@ -2898,15 +2922,64 @@ def _set_cell_value(
     auto_formula: bool,
     *,
     op_name: str,
+    number_format: str | None = None,
 ) -> PatchValue:
     """Set cell value with auto_formula handling."""
+    previous_number_format = cell.number_format
     if isinstance(value, str) and value.startswith("="):
         if not auto_formula:
             raise ValueError(f"{op_name} rejects values starting with '='.")
         cell.value = value
+        if number_format is not None:
+            cell.number_format = number_format
         return PatchValue(kind="formula", value=value)
     cell.value = value
+    _set_temporal_number_format(cell, value, previous_number_format)
+    if number_format is not None:
+        cell.number_format = number_format
     return PatchValue(kind="value", value=value)
+
+
+def _temporal_format_family(number_format: str) -> str | None:
+    """Classify an Excel number format as calendar, clock, or elapsed time."""
+    try:
+        from openpyxl.styles.numbers import is_datetime, is_timedelta_format
+    except ImportError as exc:
+        raise RuntimeError(f"openpyxl is not available: {exc}") from exc
+
+    if is_timedelta_format(number_format):
+        return "duration"
+    format_kind = is_datetime(number_format)
+    if format_kind in {"date", "datetime"}:
+        return "calendar"
+    if format_kind == "time":
+        return "clock"
+    return None
+
+
+def _set_temporal_number_format(
+    cell: OpenpyxlCellProtocol | XlwingsRangeProtocol,
+    value: PatchScalar,
+    previous_number_format: str,
+) -> None:
+    """Set a default format only when the existing format is incompatible."""
+    if isinstance(value, timedelta):
+        family = "duration"
+        default_format = "[h]:mm:ss"
+    elif isinstance(value, datetime):
+        family = "calendar"
+        default_format = "yyyy-mm-dd hh:mm:ss"
+    elif isinstance(value, date):
+        family = "calendar"
+        default_format = "yyyy-mm-dd"
+    elif isinstance(value, time):
+        family = "clock"
+        default_format = "hh:mm:ss"
+    else:
+        return
+
+    if _temporal_format_family(previous_number_format) != family:
+        cell.number_format = default_format
 
 
 def _build_cell_result(
@@ -3572,28 +3645,95 @@ def _values_equal_for_condition(
     return current == expected
 
 
+def _xlwings_values_equal_for_condition(
+    cell: XlwingsRangeProtocol,
+    expected: PatchScalar,
+    expected_type: PatchExpectedType,
+) -> bool:
+    """Compare explicit temporal expectations with Excel's typed cell value."""
+    current = _xlwings_cell_value(cell)
+    current_primitive = _patch_value_to_primitive(current)
+    if expected_type == "auto" or expected is None:
+        return _values_equal_for_condition(current_primitive, expected, expected_type)
+    if not isinstance(expected, date | time | timedelta):
+        return _values_equal_for_condition(current_primitive, expected, expected_type)
+
+    expected_family = _temporal_value_family(expected)
+    if (
+        expected_family is None
+        or _temporal_format_family(cell.number_format) != expected_family
+    ):
+        return False
+    if isinstance(expected, timedelta):
+        serial = _xlwings_cell_value2(cell)
+        if not isinstance(serial, int | float) or isinstance(serial, bool):
+            return False
+        return timedelta(days=float(serial)) == expected
+    if isinstance(expected, time) and isinstance(current_primitive, datetime):
+        return current_primitive.time() == expected
+    return _values_equal_for_condition(current_primitive, expected, expected_type)
+
+
+def _temporal_value_family(value: PatchScalar) -> str | None:
+    """Return the Excel display family for a temporal scalar."""
+    if isinstance(value, timedelta):
+        return "duration"
+    if isinstance(value, datetime | date):
+        return "calendar"
+    if isinstance(value, time):
+        return "clock"
+    return None
+
+
+def _xlwings_cell_value2(cell: XlwingsRangeProtocol) -> object | None:
+    """Read Excel's raw numeric cell value when the engine exposes Value2."""
+    api: object | None = getattr(cell, "api", None)
+    try:
+        value = getattr(api, "Value2", None) if api is not None else None
+    except Exception:
+        value = None
+    if isinstance(value, int | float) and not isinstance(value, bool):
+        return value
+    try:
+        raw_value = getattr(cell, "raw_value", None)
+    except Exception:
+        raw_value = None
+    if isinstance(raw_value, int | float) and not isinstance(raw_value, bool):
+        return raw_value
+    return None
+
+
 def _build_inverse_cell_op(
     op: PatchOp,
     cell_ref: str,
     before: PatchValue | None,
+    number_format: str,
 ) -> PatchOp | None:
     """Build inverse operation for single-cell updates."""
     if op.op not in {"set_value", "set_formula", "set_value_if", "set_formula_if"}:
         return None
     if before is None:
-        return PatchOp(op="set_value", sheet=op.sheet, cell=cell_ref, value=None)
+        return PatchOp(
+            op="set_value",
+            sheet=op.sheet,
+            cell=cell_ref,
+            value=None,
+            number_format=number_format,
+        )
     if before.kind == "formula":
         return PatchOp(
             op="set_formula",
             sheet=op.sheet,
             cell=cell_ref,
             formula=str(before.value),
+            number_format=number_format,
         )
     return PatchOp(
         op="set_value",
         sheet=op.sheet,
         cell=cell_ref,
         value=before.value,
+        number_format=number_format,
         # Without the hint the ISO string this serializes to replays as text,
         # silently downgrading a date cell on undo.
         value_type=(
@@ -4631,12 +4771,18 @@ def _apply_xlwings_cell_op(
     before = _xlwings_cell_value(rng)
     if op.op == "set_value":
         after = _set_xlwings_cell_value(
-            rng, op.value, auto_formula, op_name="set_value"
+            rng,
+            op.value,
+            auto_formula,
+            op_name="set_value",
+            number_format=op.number_format,
         )
         return _build_cell_result(op, index, cell_ref, before, after)
     if op.op == "set_formula":
         formula = _require_formula(op.formula, "set_formula")
         rng.formula = formula
+        if op.number_format is not None:
+            rng.number_format = op.number_format
         return _build_cell_result(
             op,
             index,
@@ -4645,9 +4791,7 @@ def _apply_xlwings_cell_op(
             PatchValue(kind="formula", value=formula),
         )
     if op.op == "set_value_if":
-        if not _values_equal_for_condition(
-            _patch_value_to_primitive(before), op.expected, op.expected_type
-        ):
+        if not _xlwings_values_equal_for_condition(rng, op.expected, op.expected_type):
             return _build_skipped_result(op, index, cell_ref, before)
         after = _set_xlwings_cell_value(
             rng,
@@ -4657,9 +4801,7 @@ def _apply_xlwings_cell_op(
         )
         return _build_cell_result(op, index, cell_ref, before, after)
     formula_if = _require_formula(op.formula, "set_formula_if")
-    if not _values_equal_for_condition(
-        _patch_value_to_primitive(before), op.expected, op.expected_type
-    ):
+    if not _xlwings_values_equal_for_condition(rng, op.expected, op.expected_type):
         return _build_skipped_result(op, index, cell_ref, before)
     rng.formula = formula_if
     return _build_cell_result(
@@ -4677,15 +4819,40 @@ def _set_xlwings_cell_value(
     auto_formula: bool,
     *,
     op_name: str,
+    number_format: str | None = None,
 ) -> PatchValue:
     """Set xlwings cell value with auto_formula handling."""
     if isinstance(value, str) and value.startswith("="):
         if not auto_formula:
             raise ValueError(f"{op_name} rejects values starting with '='.")
         cell.formula = value
+        if number_format is not None:
+            cell.number_format = number_format
         return PatchValue(kind="formula", value=value)
-    cell.value = value
+    previous_number_format = cell.number_format
+    if isinstance(value, time):
+        if value.tzinfo is not None and value.utcoffset() is not None:
+            raise ValueError("Excel does not support timezone-aware time values.")
+        cell.value = _time_to_excel_serial(value)
+    elif isinstance(value, timedelta):
+        cell.value = value.total_seconds() / 86_400
+    else:
+        cell.value = value
+    _set_temporal_number_format(cell, value, previous_number_format)
+    if number_format is not None:
+        cell.number_format = number_format
     return PatchValue(kind="value", value=value)
+
+
+def _time_to_excel_serial(value: time) -> float:
+    """Convert a timezone-naive time to its fraction of an Excel day."""
+    seconds = (
+        value.hour * 3_600
+        + value.minute * 60
+        + value.second
+        + value.microsecond / 1_000_000
+    )
+    return seconds / 86_400
 
 
 def _resolve_auto_fit_columns_xlwings(

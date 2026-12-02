@@ -111,13 +111,15 @@ def coerce_patch_scalar(
         duration_match = _ISO_DURATION_PATTERN.fullmatch(value)
         if duration_match is None or not any(duration_match.groupdict().values()):
             raise ValueError(
-                f"value_type='duration' but {value!r} is not an ISO 8601 duration."
+                f"value_type='duration' but {value!r} is not an ISO 8601 duration "
+                "in the supported fixed-length subset."
             )
         try:
             return _DURATION_ADAPTER.validate_python(value)
         except ValidationError as exc:
             raise ValueError(
-                f"value_type='duration' but {value!r} is not an ISO 8601 duration."
+                f"value_type='duration' but {value!r} is not an ISO 8601 duration "
+                "in the supported fixed-length subset."
             ) from exc
     if re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
         try:

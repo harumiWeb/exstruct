@@ -46,6 +46,15 @@ documented separately in `dev-docs/specs/editing-cli.md`.
 - `set_value` and `set_value_if` support explicit `value_type` hints `auto`,
   `date`, and `duration`; conditional operations support `expected_type` hints
   with the same values. `auto` preserves strings without date coercion.
+- The `duration` hint accepts standalone ISO week durations or ISO day/time
+  durations. Calendar months, calendar years, and mixed week forms are not
+  accepted.
+- `set_value` and `set_formula` accept optional `number_format`. Generated
+  inverse operations carry the original format, including `General`, so JSON
+  Undo restores the display format for every scalar/formula before-value.
+- Typed temporal writes preserve custom formats within the same calendar,
+  clock, or elapsed-duration family and select a compatible default when the
+  current format belongs to another family.
 - Unsupported non-default hints are rejected during operation validation.
 
 ## Canonical usage documentation obligations

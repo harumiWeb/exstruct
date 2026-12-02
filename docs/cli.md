@@ -47,11 +47,14 @@ exstruct validate --input book.xlsx --pretty
   `errors`).
 
 For JSON date/time values, `set_value` and `set_value_if` accept
-`value_type: "date"`; use `"duration"` for ISO 8601 elapsed durations. The
+`value_type: "date"`; use `"duration"` for standalone ISO week or day/time
+elapsed durations. Calendar months/years and mixed week forms are excluded. The
 conditional operations `set_value_if` and `set_formula_if` accept
 `expected_type: "date"` or `"duration"` to compare a JSON string with a typed
 cell value. Both hints default to `"auto"`, which preserves ISO-looking text
 as text. `exstruct ops describe set_value_if` shows the supported fields.
+`set_value` and `set_formula` also accept `number_format`; generated inverse
+operations include the original number format so JSON Undo restores it.
 
 ## Recommended editing workflow
 
