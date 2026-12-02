@@ -157,3 +157,9 @@
 3. Make the soffice invocation's `shell=False` boundary explicit and add a narrowly justified B603 disposition only if required by the analyzer.
 4. Run focused bridge/backend/session tests, the repository-required non-COM/non-render suite, Ruff, strict mypy, and pre-commit hooks; inspect diff and platform limitations.
 5. Commit and normally push to PR #164, read back the resulting head/checks and both review threads, reply with test/source evidence, and resolve only the two addressed threads. Do not merge PR #164 or close PR #139 in this follow-up; actual macOS execution remains unverified.
+
+### Implementation and local verification
+
+- Implemented in `2a10e68dd575771eec42486a7d948347e88315df`: Script Provider `file:` URL conversion through UNO, encoded space/Unicode regression, explicit non-Darwin setup and Darwin single-session assertion, normalized soffice executable path, explicit `shell=False`, and justified line-local B603 disposition.
+- Focused bridge/backend/macOS tests: 74 passed. Required non-COM/non-render suite: 1268 passed, 1 skipped, 36 deselected; coverage 85.10% (required 80%), with four existing openpyxl DrawingML warnings. Strict mypy passed for 90 files; touched-file Ruff, repository pre-commit (Ruff/format/mypy), and `git diff --check` passed.
+- Follow-up report: `tasks/macos-script-provider-codacy-coderabbit-followup-report.md`. It records source evidence, trust boundary, local verification, and the still-unverified macOS runtime limitation. Remote recheck and thread disposition remain after push.
