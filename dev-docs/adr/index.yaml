@@ -245,6 +245,21 @@ adrs:
       - dev-docs/specs/excel-extraction.md
       - dev-docs/specs/hybrid-color-extraction.md
       - dev-docs/specs/extraction-performance.md
+  - id: ADR-0016
+    title: Use LibreOffice Script Provider on macOS
+    status: proposed
+    path: dev-docs/adr/ADR-0016-macos-libreoffice-script-provider.md
+    primary_domain: backend
+    domains:
+      - backend
+      - extraction
+      - compatibility
+      - fallback
+    supersedes: []
+    superseded_by: []
+    related_specs:
+      - dev-docs/specs/excel-extraction.md
+      - dev-docs/adr/ADR-0002-rich-backend-fallback-policy.md
   - id: ADR-0017
     title: Typed Date and Duration Patch Values
     status: proposed

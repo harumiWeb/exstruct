@@ -6,6 +6,7 @@ from collections.abc import Callable, Sequence
 from contextlib import AbstractContextManager
 import logging
 from pathlib import Path
+import sys
 from typing import Protocol, TypeGuard
 
 from ...models import Arrow, Chart, Shape, SmartArt
@@ -213,6 +214,9 @@ class LibreOfficeRichBackend(RichBackend):
 
         if self._chart_geometries is not None:
             return self._chart_geometries
+        if sys.platform == "darwin":
+            self._load_macos_payloads()
+            return self._chart_geometries or {}
         with self._session_factory() as session:
             if hasattr(session, "extract_chart_geometries"):
                 self._chart_geometries = (
@@ -229,6 +233,9 @@ class LibreOfficeRichBackend(RichBackend):
 
         if self._draw_page_shapes is not None:
             return self._draw_page_shapes
+        if sys.platform == "darwin":
+            self._load_macos_payloads()
+            return self._draw_page_shapes or {}
         with self._session_factory() as session:
             if hasattr(session, "extract_draw_page_shapes"):
                 self._draw_page_shapes = (
@@ -239,6 +246,36 @@ class LibreOfficeRichBackend(RichBackend):
             else:
                 self._draw_page_shapes = {}
         return self._draw_page_shapes
+
+    def _load_macos_payloads(self) -> None:
+        """Load both UNO payloads in the single Darwin soffice invocation."""
+
+        with self._session_factory() as session:
+            extract_all = getattr(session, "extract_workbook_payloads", None)
+            if extract_all is None:
+                self._chart_geometries = (
+                    self._extract_chart_geometries_with_optional_workbook_lifecycle(
+                        session=session,
+                    )
+                )
+                self._draw_page_shapes = (
+                    self._extract_draw_page_shapes_with_optional_workbook_lifecycle(
+                        session=session,
+                    )
+                )
+                return
+            if _supports_workbook_lifecycle(session):
+                workbook = session.load_workbook(self.file_path)
+                try:
+                    self._draw_page_shapes, self._chart_geometries = extract_all(
+                        workbook
+                    )
+                finally:
+                    session.close_workbook(workbook)
+            else:
+                self._draw_page_shapes, self._chart_geometries = extract_all(
+                    self.file_path
+                )
 
     def _extract_chart_geometries_with_optional_workbook_lifecycle(
         self,

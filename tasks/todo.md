@@ -114,3 +114,52 @@
 - `rtk uv run pytest tests/com/test_datetime_patch.py -m com -q --tb=short`: 24 passed / 64.03s。1900/1904、date/time/duration、formula/auto、fractional-time casesを含む。実行中に`0x800706be` Windows RPC fatal diagnosticが繰返し出たため、COM通過結果とRPC診断は分けて記録する。
 - `rtk uv run --frozen --all-extras --dev pytest -m "not com and not render" -q --cov=exstruct --cov-report=xml --cov-fail-under=80`: 1261 passed, 1 skipped, 36 deselected, coverage 85.19%; 4 DrawingML warnings。
 - `rtk uv run ruff check .`、`rtk uv run mypy src/exstruct --strict`（90 source files）、`rtk uv run task precommit-run`、`rtk git -c core.whitespace=cr-at-eol diff --check`成功。Ruffの既存removed-rule noticesあり。docs/renderは変更対象外で、この作業では再実行していない。
+
+---
+
+## macOS Script Provider workstream retained from the task branch
+
+## Plan
+
+1. Confirm PR #139's corrected proposal, owner-approved architecture, clean checkout, current `origin/main`, existing LibreOffice session/bridge contracts, extraction fallback specification, and CI/runtime coverage.
+2. Add an independent Darwin strategy that launches `soffice`, uses an isolated temporary profile with a copied Python Script Provider bridge, passes validated request/result JSON files, and performs one process invocation per workbook while preserving the existing external-Python UNO socket strategy elsewhere.
+3. Add focused tests for Darwin routing, request/result validation, cleanup and timeout/failure handling, plus regression coverage for the existing strategy. Update internal specification and user-facing documentation only if needed, keeping English/Japanese parity.
+4. Run focused tests, lint/type checks and the repository-required non-COM suite; inspect the final diff and commit the verified work locally. Report that actual macOS execution remains unverified if no Mac runner is available.
+
+## Decisions and evidence
+
+- PR #139's original Python discovery change is not the intended fix; its correction identifies a signed-parent launch constraint and demonstrates that the supported route is LibreOffice's in-process Python Script Provider.
+- Owner comment `issuecomment-5844725138` approves an independent macOS strategy, isolated `user/Scripts/python` profile, `vnd.sun.star.script:` URL, `uno.getComponentContext()`, reuse of existing extraction helpers, explicit file IPC, and one soffice process per workbook. Windows/Linux keep the existing external-Python + UNO socket strategy.
+- Current checkout was clean at `8e6b2f86e03e90a42a2d4ad8c2c4a694dada0fa5`, equal to fetched `origin/main`.
+- Official LibreOffice SDK/help references document ScriptProvider and `vnd.sun.star.script:` invocation. This Windows workspace has Linux and Windows LibreOffice smoke jobs but no macOS runner.
+- ADR classification: `required` for the new platform-specific runtime strategy. Evidence triad: `dev-docs/specs/excel-extraction.md`; `LibreOfficeSession` and `_libreoffice_bridge.py`; tests in `test_libreoffice_macos_script_provider.py`. A proposed ADR-0016 records the rationale without changing the public extraction contract or ADR-0002 fallback policy.
+
+## macOS successor PR integration plan
+
+1. Merge latest `origin/main` into the reviewed macOS branch, retaining ADR-0016 and PR #163's ADR-0017, docs, code and tests.
+2. Reconcile the merge diff against both parents, run focused and repository-required checks, and retain the limitation that macOS execution remains unverified.
+3. Push the branch and open one successor PR after checking for an existing one; validate and read back its UTF-8 body.
+4. Watch checks and reviews. Merge only after required checks are green, review threads are clear and the head matches; then verify `main` inclusion and close PR #139 as superseded.
+
+## PR #164 Codacy and CodeRabbit follow-up (attempt 1)
+
+### Verified findings
+
+- Current local branch and `origin/harumiWeb/macos-script-provider` both start at `e9683c3bfc99ab7ce9122323283556ba3137d8ae`; the worktree is clean, and `origin/main` remains `fc2ca022a6a36fbef7309f1022efa070c74586ff`.
+- CodeRabbit thread `discussion_r4769783039` is valid: LibreOffice's Python Script Provider stores the script URL in module `__file__`. Official LibreOffice 25.2.0.3 and current upstream `pythonscript.py` convert `file:` URLs with `uno.fileUrlToSystemPath()` when compiling the script, then set `module.__file__` to the URL; the 26.8.0.3 UNO module exposes the same conversion API. Convert only URL-form `__file__` through UNO before deriving the profile path; retain native-path handling for ordinary imports/tests. Cover an encoded-space and Unicode file URL using a conversion stub that delegates URL conversion rather than reimplementing it.
+- CodeRabbit thread `discussion_r4769783051` is valid: the per-consumer startup test asserts two sessions but the Darwin implementation intentionally shares one. Pin that test to non-Darwin and retain/add a separate Darwin single-session regression.
+- Codacy check `143472988739` points to `subprocess.run` at `libreoffice.py:476`. The executable comes from the explicitly configured/discovered local LibreOffice runtime; remaining argv entries are fixed flags, the temporary profile URI, and the fixed Script Provider URL. Workbook paths cross the boundary only through validated profile-local JSON, not command text or argv; use an explicit argument list and `shell=False`. If the Bandit B603 annotation remains, keep only a line-local, evidence-backed suppression consistent with adjacent trusted subprocess helpers; do not change CI thresholds or service settings.
+
+### Implementation and verification plan
+
+1. Convert Script Provider `file:` URLs through `uno.fileUrlToSystemPath()` before constructing the profile `Path`, and add an encoded-space/Unicode regression while preserving native-path tests.
+2. Make the per-consumer startup test explicitly non-Darwin and cover Darwin's combined single-session behavior separately.
+3. Make the soffice invocation's `shell=False` boundary explicit and add a narrowly justified B603 disposition only if required by the analyzer.
+4. Run focused bridge/backend/session tests, the repository-required non-COM/non-render suite, Ruff, strict mypy, and pre-commit hooks; inspect diff and platform limitations.
+5. Commit and normally push to PR #164, read back the resulting head/checks and both review threads, reply with test/source evidence, and resolve only the two addressed threads. Do not merge PR #164 or close PR #139 in this follow-up; actual macOS execution remains unverified.
+
+### Implementation and local verification
+
+- Implemented in `2a10e68dd575771eec42486a7d948347e88315df`: Script Provider `file:` URL conversion through UNO, encoded space/Unicode regression, explicit non-Darwin setup and Darwin single-session assertion, normalized soffice executable path, explicit `shell=False`, and justified line-local B603 disposition.
+- Focused bridge/backend/macOS tests: 74 passed. Required non-COM/non-render suite: 1268 passed, 1 skipped, 36 deselected; coverage 85.10% (required 80%), with four existing openpyxl DrawingML warnings. Strict mypy passed for 90 files; touched-file Ruff, repository pre-commit (Ruff/format/mypy), and `git diff --check` passed.
+- Follow-up report: `tasks/macos-script-provider-codacy-coderabbit-followup-report.md`. At implementation head `81f11c2015fcadce52b896915d4768e0c77a2442`, Codacy and CodeQL passed; lint, Ubuntu 3.11, both base-install jobs and Linux LibreOffice smoke passed; remaining test, Windows smoke, Analyze and CodeRabbit jobs were pending. Both addressed CodeRabbit threads were replied to and confirmed resolved. This report-only update will trigger a new check run; the worker completion message records its initial state for coordinator watch setup.

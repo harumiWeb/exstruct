@@ -137,7 +137,12 @@ class LibreOfficeSession:
         self._temp_profile_dir: Path | None = None
         self._soffice_process: subprocess.Popen[str] | None = None
         self._accept_port: int | None = None
-        self._python_path = _resolve_python_path(config.soffice_path)
+        self._macos_script_provider = sys.platform == "darwin"
+        self._python_path = (
+            None
+            if self._macos_script_provider
+            else _resolve_python_path(config.soffice_path)
+        )
         self._bridge_payload_cache: dict[tuple[str, Path], object] = {}
         self._open_workbooks: dict[int, Path] = {}
         self._next_workbook_id = 0
@@ -184,6 +189,27 @@ class LibreOfficeSession:
             raise LibreOfficeUnavailableError(
                 f"LibreOffice runtime is unavailable: '{self.config.soffice_path}' was not found."
             )
+        if self._macos_script_provider:
+            _probe_soffice_runtime(
+                soffice_path=self.config.soffice_path,
+                timeout_sec=self.config.startup_timeout_sec,
+            )
+            self._temp_profile_dir = _create_temp_profile_dir(self.config.profile_root)
+            try:
+                script_dir = self._temp_profile_dir / "user" / "Scripts" / "python"
+                script_dir.mkdir(parents=True)
+                shutil.copyfile(
+                    Path(__file__).with_name("_libreoffice_bridge.py"),
+                    script_dir / "exstruct_bridge.py",
+                )
+            except OSError as exc:
+                error = LibreOfficeUnavailableError(
+                    "LibreOffice runtime is unavailable: could not prepare an isolated Script Provider profile."
+                )
+                _cleanup_profile_dir(self._temp_profile_dir)
+                self._temp_profile_dir = None
+                raise error from exc
+            return self
         if self._python_path is None or not self._python_path.exists():
             raise LibreOfficeUnavailableError(
                 "LibreOffice runtime is unavailable: compatible Python runtime was not found."
@@ -275,6 +301,28 @@ class LibreOfficeSession:
         )
         return _parse_chart_payload(payload)
 
+    def extract_workbook_payloads(
+        self, workbook: Path | LibreOfficeWorkbookHandle
+    ) -> tuple[
+        dict[str, list[LibreOfficeDrawPageShape]],
+        dict[str, list[LibreOfficeChartGeometry]],
+    ]:
+        """Extract both macOS payloads through one soffice process per workbook."""
+
+        if not self._macos_script_provider:
+            return (
+                self.extract_draw_page_shapes(workbook),
+                self.extract_chart_geometries(workbook),
+            )
+        file_path = self._resolve_workbook_path(workbook)
+        self._run_macos_script_provider(file_path)
+        return (
+            _parse_draw_page_payload(
+                self._bridge_payload_cache[("draw-page", file_path)]
+            ),
+            _parse_chart_payload(self._bridge_payload_cache[("charts", file_path)]),
+        )
+
     def _resolve_workbook_path(
         self, workbook: Path | LibreOfficeWorkbookHandle
     ) -> Path:
@@ -354,6 +402,10 @@ class LibreOfficeSession:
             RuntimeError: If the bridge fails or returns invalid JSON.
         """
 
+        if self._macos_script_provider:
+            resolved = file_path.resolve()
+            self._run_macos_script_provider(resolved)
+            return self._bridge_payload_cache[(kind, resolved)]
         if self._accept_port is None or self._python_path is None:
             raise RuntimeError("LibreOfficeSession must be entered before extraction.")
         resolved = file_path.resolve()
@@ -390,6 +442,86 @@ class LibreOfficeSession:
             ) from exc
         self._bridge_payload_cache[cache_key] = payload
         return payload
+
+    def _run_macos_script_provider(self, file_path: Path) -> None:
+        """Launch soffice with an isolated profile and validate its file IPC result."""
+
+        if self._temp_profile_dir is None:
+            raise RuntimeError("LibreOfficeSession must be entered before extraction.")
+        resolved = file_path.resolve()
+        kinds = ("draw-page", "charts")
+        if all((kind, resolved) in self._bridge_payload_cache for kind in kinds):
+            return
+        request_path = self._temp_profile_dir / "exstruct-request.json"
+        result_path = self._temp_profile_dir / "exstruct-result.json"
+        request_path.write_text(
+            json.dumps(
+                {"version": 1, "file": str(resolved), "kinds": list(kinds)},
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
+        result_path.unlink(missing_ok=True)
+        command = [
+            _subprocess_executable_arg(self.config.soffice_path),
+            "--headless",
+            "--nologo",
+            "--norestore",
+            "--nolockcheck",
+            f"-env:UserInstallation={self._temp_profile_dir.as_uri()}",
+            "vnd.sun.star.script:exstruct_bridge.py$run_in_office?language=Python&location=user",
+        ]
+        try:
+            # __enter__ version-probed this configured executable; workbook paths
+            # stay in profile-local JSON, outside the fixed argv and generated URI.
+            # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit.dangerous-subprocess-use-audit
+            completed = subprocess.run(  # nosec B603
+                command,
+                check=True,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                timeout=self.config.exec_timeout_sec,
+                cwd=self._temp_profile_dir,
+                env=_build_subprocess_env(),
+                shell=False,
+            )
+        except FileNotFoundError as exc:
+            raise LibreOfficeUnavailableError(
+                "LibreOffice runtime is unavailable: soffice could not be executed."
+            ) from exc
+        except subprocess.TimeoutExpired as exc:
+            raise LibreOfficeUnavailableError(
+                "LibreOffice runtime is unavailable: Script Provider extraction timed out."
+            ) from exc
+        except subprocess.CalledProcessError as exc:
+            detail = (exc.stderr or exc.stdout or "unknown error").strip()
+            raise LibreOfficeUnavailableError(
+                f"LibreOffice Script Provider extraction failed: {detail}"
+            ) from exc
+        _ = completed
+        try:
+            result = json.loads(result_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise RuntimeError(
+                "LibreOffice Script Provider returned no valid result JSON."
+            ) from exc
+        if (
+            not isinstance(result, dict)
+            or set(result) != {"version", "draw-page", "charts"}
+            or type(result["version"]) is not int
+            or result["version"] != 1
+        ):
+            raise RuntimeError("LibreOffice Script Provider result schema is invalid.")
+        for kind in kinds:
+            payload = result[kind]
+            if not isinstance(payload, dict) or not isinstance(
+                payload.get("sheets"), dict
+            ):
+                raise RuntimeError(
+                    f"LibreOffice Script Provider {kind} payload schema is invalid."
+                )
+            self._bridge_payload_cache[(kind, resolved)] = payload
 
 
 def _which_soffice() -> Path | None:
