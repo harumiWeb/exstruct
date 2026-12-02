@@ -140,3 +140,20 @@
 2. Reconcile the merge diff against both parents, run focused and repository-required checks, and retain the limitation that macOS execution remains unverified.
 3. Push the branch and open one successor PR after checking for an existing one; validate and read back its UTF-8 body.
 4. Watch checks and reviews. Merge only after required checks are green, review threads are clear and the head matches; then verify `main` inclusion and close PR #139 as superseded.
+
+## PR #164 Codacy and CodeRabbit follow-up (attempt 1)
+
+### Verified findings
+
+- Current local branch and `origin/harumiWeb/macos-script-provider` both start at `e9683c3bfc99ab7ce9122323283556ba3137d8ae`; the worktree is clean, and `origin/main` remains `fc2ca022a6a36fbef7309f1022efa070c74586ff`.
+- CodeRabbit thread `discussion_r4769783039` is valid: LibreOffice's Python Script Provider stores the script URL in module `__file__`. Official LibreOffice 25.2.0.3 and current upstream `pythonscript.py` convert `file:` URLs with `uno.fileUrlToSystemPath()` when compiling the script, then set `module.__file__` to the URL; the 26.8.0.3 UNO module exposes the same conversion API. Convert only URL-form `__file__` through UNO before deriving the profile path; retain native-path handling for ordinary imports/tests. Cover an encoded-space and Unicode file URL using a conversion stub that delegates URL conversion rather than reimplementing it.
+- CodeRabbit thread `discussion_r4769783051` is valid: the per-consumer startup test asserts two sessions but the Darwin implementation intentionally shares one. Pin that test to non-Darwin and retain/add a separate Darwin single-session regression.
+- Codacy check `143472988739` points to `subprocess.run` at `libreoffice.py:476`. The executable comes from the explicitly configured/discovered local LibreOffice runtime; remaining argv entries are fixed flags, the temporary profile URI, and the fixed Script Provider URL. Workbook paths cross the boundary only through validated profile-local JSON, not command text or argv; use an explicit argument list and `shell=False`. If the Bandit B603 annotation remains, keep only a line-local, evidence-backed suppression consistent with adjacent trusted subprocess helpers; do not change CI thresholds or service settings.
+
+### Implementation and verification plan
+
+1. Convert Script Provider `file:` URLs through `uno.fileUrlToSystemPath()` before constructing the profile `Path`, and add an encoded-space/Unicode regression while preserving native-path tests.
+2. Make the per-consumer startup test explicitly non-Darwin and cover Darwin's combined single-session behavior separately.
+3. Make the soffice invocation's `shell=False` boundary explicit and add a narrowly justified B603 disposition only if required by the analyzer.
+4. Run focused bridge/backend/session tests, the repository-required non-COM/non-render suite, Ruff, strict mypy, and pre-commit hooks; inspect diff and platform limitations.
+5. Commit and normally push to PR #164, read back the resulting head/checks and both review threads, reply with test/source evidence, and resolve only the two addressed threads. Do not merge PR #164 or close PR #139 in this follow-up; actual macOS execution remains unverified.

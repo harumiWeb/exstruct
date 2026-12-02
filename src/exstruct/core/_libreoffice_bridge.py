@@ -242,7 +242,10 @@ def _resolve_context(host: str, port: int, *, timeout_sec: float = 15.0) -> _Uno
 def run_in_office() -> None:
     """Run both extraction passes inside soffice using profile-local JSON IPC."""
 
-    profile_dir = Path(__file__).resolve().parents[3]
+    script_path = __file__
+    if script_path.startswith("file:"):
+        script_path = uno.fileUrlToSystemPath(script_path)
+    profile_dir = Path(script_path).resolve().parents[3]
     request_path = profile_dir / "exstruct-request.json"
     result_path = profile_dir / "exstruct-result.json"
     request = json.loads(request_path.read_text(encoding="utf-8"))

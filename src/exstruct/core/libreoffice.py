@@ -463,7 +463,7 @@ class LibreOfficeSession:
         )
         result_path.unlink(missing_ok=True)
         command = [
-            str(self.config.soffice_path),
+            _subprocess_executable_arg(self.config.soffice_path),
             "--headless",
             "--nologo",
             "--norestore",
@@ -472,8 +472,10 @@ class LibreOfficeSession:
             "vnd.sun.star.script:exstruct_bridge.py$run_in_office?language=Python&location=user",
         ]
         try:
+            # __enter__ version-probed this configured executable; workbook paths
+            # stay in profile-local JSON, outside the fixed argv and generated URI.
             # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit.dangerous-subprocess-use-audit
-            completed = subprocess.run(
+            completed = subprocess.run(  # nosec B603
                 command,
                 check=True,
                 capture_output=True,
@@ -482,6 +484,7 @@ class LibreOfficeSession:
                 timeout=self.config.exec_timeout_sec,
                 cwd=self._temp_profile_dir,
                 env=_build_subprocess_env(),
+                shell=False,
             )
         except FileNotFoundError as exc:
             raise LibreOfficeUnavailableError(

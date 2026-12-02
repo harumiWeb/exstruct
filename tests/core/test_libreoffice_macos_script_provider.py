@@ -34,9 +34,12 @@ def test_macos_provider_uses_one_invocation_and_profile_local_file_ipc(
     workbook = tmp_path / "入力 workbook.xlsx"
     workbook.touch()
     calls: list[list[str]] = []
+    run_kwargs: list[dict[str, object]] = []
 
     def _fake_run(command: list[str], **kwargs: object) -> object:
         calls.append(command)
+        run_kwargs.append(kwargs)
+        assert str(workbook.resolve()) not in command
         cwd = Path(str(kwargs["cwd"]))
         request = json.loads((cwd / "exstruct-request.json").read_text("utf-8"))
         assert request == {
@@ -70,6 +73,7 @@ def test_macos_provider_uses_one_invocation_and_profile_local_file_ipc(
             "vnd.sun.star.script:exstruct_bridge.py$run_in_office"
         )
         assert "-env:UserInstallation=file:///" in calls[0][-2]
+        assert run_kwargs[0]["shell"] is False
     assert profile is not None and not profile.exists()
 
 
@@ -149,11 +153,19 @@ def test_macos_backend_requests_both_payloads_once(
 
     workbook = tmp_path / "book.xlsx"
     session = _Session()
+    sessions = 0
+
+    def _session_factory() -> object:
+        nonlocal sessions
+        sessions += 1
+        return nullcontext(session)
+
     backend = LibreOfficeRichBackend(
         workbook,
-        session_factory=lambda: nullcontext(session),  # type: ignore[arg-type]
+        session_factory=_session_factory,  # type: ignore[arg-type]
     )
 
     assert backend._read_chart_geometries() == {}
     assert backend._read_draw_page_shapes() == {}
     assert calls == 1
+    assert sessions == 1

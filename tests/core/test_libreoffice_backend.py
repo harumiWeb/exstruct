@@ -263,6 +263,9 @@ def test_libreoffice_backend_avoids_probe_only_startup(
 ) -> None:
     """Verify that shape and chart extraction only open the sessions they consume."""
 
+    monkeypatch.setattr(
+        "exstruct.core.backends.libreoffice_backend.sys.platform", "linux"
+    )
     entered: list[str] = []
     draw_calls: list[Path] = []
     chart_calls: list[Path] = []
