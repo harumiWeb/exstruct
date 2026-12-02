@@ -2943,7 +2943,7 @@ def _set_cell_value(
 def _temporal_format_family(number_format: str) -> str | None:
     """Classify an Excel number format as calendar, clock, or elapsed time."""
     try:
-        from openpyxl.styles.numbers import is_datetime, is_timedelta_format
+        from openpyxl.styles.numbers import STRIP_RE, is_datetime, is_timedelta_format
     except ImportError as exc:
         raise RuntimeError(f"openpyxl is not available: {exc}") from exc
 
@@ -2953,6 +2953,23 @@ def _temporal_format_family(number_format: str) -> str | None:
     if format_kind in {"date", "datetime"}:
         return "calendar"
     if format_kind == "time":
+        # openpyxl's is_datetime treats month-only formats such as ``mmm`` as
+        # time because they contain neither a day/year nor an hour/second.
+        # Excel distinguishes month from minute by clock tokens in context.
+        first_section = STRIP_RE.sub("", number_format.split(";", maxsplit=1)[0])
+        has_clock_token = False
+        index = 0
+        while index < len(first_section):
+            token = first_section[index].lower()
+            if token in {"\\", "_", "*"}:
+                index += 2
+                continue
+            if token in {"h", "s"}:
+                has_clock_token = True
+                break
+            index += 1
+        if "m" in first_section.lower() and not has_clock_token:
+            return "calendar"
         return "clock"
     return None
 
@@ -3655,6 +3672,8 @@ def _xlwings_values_equal_for_condition(
     current_primitive = _patch_value_to_primitive(current)
     if expected_type == "auto" or expected is None:
         return _values_equal_for_condition(current_primitive, expected, expected_type)
+    if current is not None and current.kind == "formula":
+        return _values_equal_for_condition(current_primitive, expected, expected_type)
     if not isinstance(expected, date | time | timedelta):
         return _values_equal_for_condition(current_primitive, expected, expected_type)
 
@@ -3669,8 +3688,22 @@ def _xlwings_values_equal_for_condition(
         if not isinstance(serial, int | float) or isinstance(serial, bool):
             return False
         return timedelta(days=float(serial)) == expected
-    if isinstance(expected, time) and isinstance(current_primitive, datetime):
-        return current_primitive.time() == expected
+    if isinstance(expected, time):
+        if expected.tzinfo is not None and expected.utcoffset() is not None:
+            return False
+        serial = _xlwings_cell_value2(cell)
+        if (
+            not isinstance(serial, int | float)
+            or isinstance(serial, bool)
+            or not 0 <= float(serial) < 1
+        ):
+            return False
+        if isinstance(current_primitive, datetime):
+            return current_primitive.time() == expected
+        if isinstance(current_primitive, time):
+            return current_primitive == expected
+        expected_serial = _time_to_excel_serial(expected)
+        return timedelta(days=float(serial)) == timedelta(days=expected_serial)
     return _values_equal_for_condition(current_primitive, expected, expected_type)
 
 

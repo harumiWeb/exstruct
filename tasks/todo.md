@@ -48,3 +48,42 @@
 - `uv run mkdocs build`は成功し、既存の未生成`docs/generated/models.md` nav warningあり。`mkdocs build --strict`は同じ既存warningだけで失敗。Material for MkDocsのupstream 2.0 warningも出たが、docs生成は成功。
 - COM integration commandは4 passedで、専用の一時WorkbookをCOM backend経由で保存・再openして値と書式を確認した。一方、実行中にWindows RPC fatal-exception診断`0x800706be`/`0x800706ba`が出たため、実機結果はこの制限付きで記録し、終了後にExcel processが残っていないことを確認した。renderは未実行。
 - 修正所見、最終commit/PR head、push後に読み取るremote checks、thread返信/resolve結果は新規follow-up reportへ記録する。Pass1 reportは変更しない。
+
+## PR #163 CodeRabbit追加3件の検証・修正計画（fix attempt 2）
+
+### 再確認と再現
+
+- 独立Pass3 reportで0202646のcorrection範囲にconfirmed findingsがなく、focused 163 tests pass、remote checks 14件passと確認された後の新規3 threadsに限定する。開始時のbranchは`fix/date-cell-patching-followup`、PR headは`0202646da21495d997d2dfd69fa64cfda83c0a47`、baseは`8e6b2f86e03e90a42a2d4ad8c2c4a694dada0fa5`。
+- openpyxl 3.1.5で`is_datetime("mmm")`と`is_datetime("hh:mm")`がともに`time`になり、実Workbookの保存再openで両方datetimeになることを再現する。月表示と分表示の文脈を分ける。
+- COM比較helperでcalendar serialを持つdatetimeの時刻部だけがtime期待と一致し、日付違いを誤ってmatchすることを再現する。1900/1904 epochのtime-only serialとopenpyxl側の比較規則を照合する。
+- COMセルがformulaを保持する場合、`_xlwings_cell_value`が式文字列を返す一方、durationだけ`Value2`計算結果を参照して一致扱いになる不整合を再現する。条件比較の正本は式文字列を保持する現在のPatchValue/openpyxl契約とし、計算結果を使って式を黙って置換する規則は追加しない。
+
+### 妥当な指摘への最小修正
+
+1. Excel month tokenをcontextで分類し、`mmm`等のmonth-only calendar書式をcalendar family、`hh:mm`/`mm:ss`をclock familyとして扱う。日付custom formatの維持と時刻値への互換format切替えを保存再open回帰で検証する。
+2. COMのdatetime対time比較は、Excelのworkbook epochに依存せず、raw day serialがtime-only範囲であることと時刻部分一致を確認する。calendar serialのdate componentを無視しない。両conditional op、1900/1904 epoch、match/nonmatchをopenpyxl/COM相当経路で検証する。
+3. duration期待も他のtyped temporal期待と同様にPatchValue種別を保って比較し、formula cellは計算結果でmatchさせない。date/time/duration期待と両conditional opのformula保持、match/nonmatchおよびauto/formula文字列互換を検証する。
+
+### 検証・完了条件
+
+- focused workbook save/reopen、openpyxlとCOM conditional tests、non-COM/non-render repository suite、Ruff、strict mypy、pre-commit hooksを実施する。COMは専用一時Workbookに限定し、RPC診断等の実機制約は成功数から分離して記録する。
+- 同じPR branchへ通常pushし、PR本文はUTF-8 body file、validator、`--body-file`、GitHub decoded read-backで更新する。3 threadsに根拠付き返信し、有効な修正を確認したthreadのみresolveする。
+- 最終head/base、差分、検証、remote checks、thread dispositionを既存Pass3/Pass1 reportを改変せず新規follow-up reportへ記録する。merge/close/tag/releaseは行わない。
+
+### 着手時の観測
+
+- 最新PR #163はOPEN/MERGEABLE、開始HEADとorigin branchは`0202646da21495d997d2dfd69fa64cfda83c0a47`で一致。baseは`8e6b2f86e03e90a42a2d4ad8c2c4a694dada0fa5`、main fetch後も同じ。開始時remote checksは14件すべてsuccess。
+- 現lockのopenpyxl 3.1.5で`is_datetime("mmm") == "time"`、`is_datetime("hh:mm") == "time"`。別セルにserial 45659と各formatを設定しWorkbookを保存・再openすると、両方datetime(2025-01-02 00:00:00)へ復元。現classifierも両方clock family。
+- current COM comparatorのfake reproductionで、45659.12783564815/`hh:mm:ss`の日付付きdatetimeが同じ時刻のtime期待へ誤match。formula `=7`を保持するcellも、current `PatchValue`が式文字列`=7`であるのにdurationのValue2 serial 7だけで誤match。
+- 以上3件を再現できたためすべて有効と判定した。修正ではExcelのday serialをepoch中立に時間のみ判定へ使い、formula cellではtyped期待を式結果へ結び付けない。
+
+### 実装・検証結果
+
+- month-only形式は`STRIP_RE`後にExcel format tokenの文脈を見て、分/秒/時刻tokenがない`m`群をcalendarとして分類する。`mmm`はdate custom formatとして保持し、`hh:mm`/`mm:ss`はclock familyのまま。
+- COM time比較は型付き`.value`が`float`、`datetime`、`time`のどれで返る場合もExcel `Value2`/`raw_value` serialが`[0,1)`であることをまず確認し、時刻をmicrosecond精度で比較する。これでExcel epochに依存せずtime-onlyだけ一致し、同じ時刻部分でも日付serialを含む値は不一致。
+- xlwingsが式文字列をformula PatchValueとして認識したら、auto時は従来の式文字列比較を維持し、explicit date/time/duration期待は式結果serialへフォールバックせず不一致にする。openpyxlとCOMで両conditional opを保存再openし式保持を確認。
+- `rtk uv run pytest tests/edit/test_datetime_cells.py -q`: 116 passed。month/minute family、`mmm`のtyped date保持とtyped time切替、1900/1904 epoch、date component一致/不一致、formula保持とauto formula text比較を含む。
+- `rtk uv run --frozen --all-extras --dev pytest -m "not com and not render" -q --cov=exstruct --cov-report=xml --cov-fail-under=80`: 1255 passed, 1 skipped, 34 deselected, 85.16% coverage; 4 pre-existing DrawingML warnings。
+- `rtk uv run pytest tests/com/test_datetime_patch.py -m com -q --tb=short`: 22 passed in 59.51s。専用Workbookのsave/reopen確認で1900/1904 epoch、month format date condition、日付違いのtime条件、typed formula結果とauto式文字列を検証。各COM runでRPC fatal diagnostic `0x800706be` 22件と`0x800706ba` 22件が出たが、最終逐次runは全件passし、Excel processは残らなかった。全COM/精度/epochの網羅を示すものではない。
+- `rtk uv run ruff check .`、`rtk uv run mypy src/exstruct --strict`（90 files）、`rtk uv run task precommit-run`成功。pre-commit初回はruff-formatが1 fileを整形したため再実行し、最終runですべてpass。
+- local fix attempt 2の最終commit/head、PR body validator/read-back、3 thread reply/resolve、push後remote checksはこの後確定し、新規Pass3 follow-up reportに記録する。

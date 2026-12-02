@@ -2,19 +2,25 @@
 
 from __future__ import annotations
 
-from datetime import time, timedelta
+from datetime import datetime, time, timedelta
 from pathlib import Path
 
 from openpyxl import Workbook, load_workbook
+from openpyxl.utils.datetime import MAC_EPOCH
 import pytest
 
 from exstruct.edit import PatchOp, PatchRequest, patch_workbook
+import exstruct.edit.internal as internal_edit
 
 pytestmark = pytest.mark.com
 
 
-def _create_cell_workbook(path: Path, value: object, number_format: str) -> None:
+def _create_cell_workbook(
+    path: Path, value: object, number_format: str, *, date1904: bool = False
+) -> None:
     workbook = Workbook()
+    if date1904:
+        workbook.epoch = MAC_EPOCH
     sheet = workbook.active
     assert sheet is not None
     sheet.title = "Sheet1"
@@ -105,3 +111,191 @@ def test_com_duration_expectation_matches_for_both_conditional_ops(
     assert (
         load_workbook(output, data_only=False)["Sheet1"]["A1"].value == expected_value
     )
+
+
+@pytest.mark.parametrize("date1904", [False, True])
+@pytest.mark.parametrize("conditional_op", ["set_value_if", "set_formula_if"])
+@pytest.mark.parametrize(
+    ("current_value", "matches"),
+    [(time(3, 4, 5), True), (datetime(2025, 1, 2, 3, 4, 5), False)],
+)
+def test_com_time_condition_uses_epoch_relative_day_serial(
+    tmp_path: Path,
+    date1904: bool,
+    conditional_op: str,
+    current_value: time | datetime,
+    matches: bool,
+) -> None:
+    source = tmp_path / "time-condition-source.xlsx"
+    output = tmp_path / "time-condition-output.xlsx"
+    _create_cell_workbook(source, current_value, "hh:mm:ss", date1904=date1904)
+    operation: dict[str, object] = {
+        "op": conditional_op,
+        "sheet": "Sheet1",
+        "cell": "A1",
+        "expected": "03:04:05",
+        "expected_type": "date",
+    }
+    if conditional_op == "set_value_if":
+        operation["value"] = "updated"
+    else:
+        operation["formula"] = "=1+1"
+
+    result = patch_workbook(
+        PatchRequest(
+            xlsx_path=source,
+            out_dir=tmp_path,
+            out_name=output.name,
+            ops=[PatchOp.model_validate(operation)],
+            backend="com",
+        )
+    )
+
+    assert result.error is None
+    assert result.engine == "com"
+    assert result.patch_diff[0].status == ("applied" if matches else "skipped")
+    reopened = load_workbook(output, data_only=False)
+    cell = reopened["Sheet1"]["A1"]
+    if matches:
+        assert cell.value == ("updated" if conditional_op == "set_value_if" else "=1+1")
+    else:
+        assert cell.value == current_value
+    reopened.close()
+
+
+@pytest.mark.parametrize("conditional_op", ["set_value_if", "set_formula_if"])
+def test_com_date_condition_matches_month_only_calendar_format(
+    tmp_path: Path, conditional_op: str
+) -> None:
+    source = tmp_path / "month-condition-source.xlsx"
+    output = tmp_path / "month-condition-output.xlsx"
+    _create_cell_workbook(source, datetime(2025, 1, 2), "mmm")
+    operation: dict[str, object] = {
+        "op": conditional_op,
+        "sheet": "Sheet1",
+        "cell": "A1",
+        "expected": "2025-01-02",
+        "expected_type": "date",
+    }
+    if conditional_op == "set_value_if":
+        operation["value"] = "updated"
+        expected_value = "updated"
+    else:
+        operation["formula"] = "=1+1"
+        expected_value = "=1+1"
+
+    result = patch_workbook(
+        PatchRequest(
+            xlsx_path=source,
+            out_dir=tmp_path,
+            out_name=output.name,
+            ops=[PatchOp.model_validate(operation)],
+            backend="com",
+        )
+    )
+
+    assert result.error is None
+    assert result.engine == "com"
+    assert result.patch_diff[0].status == "applied"
+    reopened = load_workbook(output, data_only=False)
+    cell = reopened["Sheet1"]["A1"]
+    assert cell.value == expected_value
+    assert cell.number_format == "mmm"
+    reopened.close()
+
+
+@pytest.mark.parametrize("conditional_op", ["set_value_if", "set_formula_if"])
+@pytest.mark.parametrize(
+    ("formula", "number_format", "expected", "expected_type"),
+    [
+        ("=DATE(2025,1,2)", "yyyy-mm-dd", "2025-01-02", "date"),
+        ("=TIME(3,4,5)", "hh:mm:ss", "03:04:05", "date"),
+        ("=7", "[h]:mm:ss", "P1W", "duration"),
+    ],
+)
+def test_com_typed_conditions_do_not_replace_formula_with_result(
+    tmp_path: Path,
+    conditional_op: str,
+    formula: str,
+    number_format: str,
+    expected: str,
+    expected_type: str,
+) -> None:
+    source = tmp_path / "formula-condition-source.xlsx"
+    output = tmp_path / "formula-condition-output.xlsx"
+    _create_cell_workbook(source, formula, number_format)
+    operation: dict[str, object] = {
+        "op": conditional_op,
+        "sheet": "Sheet1",
+        "cell": "A1",
+        "expected": expected,
+        "expected_type": expected_type,
+    }
+    if conditional_op == "set_value_if":
+        operation["value"] = "updated"
+    else:
+        operation["formula"] = "=2+2"
+
+    result = patch_workbook(
+        PatchRequest(
+            xlsx_path=source,
+            out_dir=tmp_path,
+            out_name=output.name,
+            ops=[PatchOp.model_validate(operation)],
+            backend="com",
+        )
+    )
+
+    assert result.error is None
+    assert result.engine == "com"
+    assert result.patch_diff[0].status == "skipped"
+    reopened = load_workbook(output, data_only=False)
+    cell = reopened["Sheet1"]["A1"]
+    assert cell.value == formula
+    assert (
+        internal_edit._temporal_format_family(cell.number_format)
+        == {
+            "yyyy-mm-dd": "calendar",
+            "hh:mm:ss": "clock",
+            "[h]:mm:ss": "duration",
+        }[number_format]
+    )
+    reopened.close()
+
+
+@pytest.mark.parametrize("conditional_op", ["set_value_if", "set_formula_if"])
+def test_com_auto_formula_text_condition_still_matches(
+    tmp_path: Path, conditional_op: str
+) -> None:
+    source = tmp_path / "auto-formula-source.xlsx"
+    output = tmp_path / "auto-formula-output.xlsx"
+    _create_cell_workbook(source, "=7", "General")
+    operation: dict[str, object] = {
+        "op": conditional_op,
+        "sheet": "Sheet1",
+        "cell": "A1",
+        "expected": "=7",
+    }
+    if conditional_op == "set_value_if":
+        operation["value"] = "updated"
+        expected_value = "updated"
+    else:
+        operation["formula"] = "=2+2"
+        expected_value = "=2+2"
+
+    result = patch_workbook(
+        PatchRequest(
+            xlsx_path=source,
+            out_dir=tmp_path,
+            out_name=output.name,
+            ops=[PatchOp.model_validate(operation)],
+            backend="com",
+        )
+    )
+
+    assert result.error is None
+    assert result.engine == "com"
+    assert result.patch_diff[0].status == "applied"
+    reopened = load_workbook(output, data_only=False)
+    assert reopened["Sheet1"]["A1"].value == expected_value
+    reopened.close()
