@@ -879,7 +879,7 @@ def test_xlwings_conditional_time_expectation_matches_time_family() -> None:
     cell = _FakeXlwingsRange(
         datetime(1899, 12, 30, 3, 4, 5),
         "hh:mm:ss",
-        11_045 / 86_400,
+        float(f"{11_045 / 86_400:.15g}"),
     )
     operation = InternalPatchOp.model_validate(
         {
@@ -896,6 +896,52 @@ def test_xlwings_conditional_time_expectation_matches_time_family() -> None:
     )
     assert result.status == "applied"
     assert cell.value == "updated"
+
+
+@pytest.mark.parametrize("conditional_op", ["set_value_if", "set_formula_if"])
+@pytest.mark.parametrize(
+    ("expected", "expected_status"),
+    [
+        (time(3, 4, 5, 123456), "applied"),
+        (time(3, 4, 5, 123455), "skipped"),
+        (time(3, 4, 5, 123000), "skipped"),
+    ],
+)
+def test_xlwings_fractional_time_condition_compares_value2_serial(
+    conditional_op: str,
+    expected: time,
+    expected_status: str,
+) -> None:
+    actual = time(3, 4, 5, 123456)
+    rounded_value = datetime(1899, 12, 30, 3, 4, 5, 123000)
+    serial = float(f"{internal_edit._time_to_excel_serial(actual):.15g}")
+    cell = _FakeXlwingsRange(rounded_value, "hh:mm:ss.000", serial)
+    payload: dict[str, object] = {
+        "op": conditional_op,
+        "sheet": "Sheet1",
+        "cell": "A1",
+        "expected": expected.isoformat(timespec="microseconds"),
+        "expected_type": "date",
+    }
+    if conditional_op == "set_value_if":
+        payload["value"] = "updated"
+    else:
+        payload["formula"] = "=1+1"
+    operation = InternalPatchOp.model_validate(payload)
+
+    result = internal_edit._apply_xlwings_cell_op(
+        _FakeXlwingsSheet(cell), operation, 0, False
+    )
+
+    assert result.status == expected_status
+    if expected_status == "applied":
+        if conditional_op == "set_value_if":
+            assert cell.value == "updated"
+        else:
+            assert cell.formula == "=1+1"
+    else:
+        assert cell.value == rounded_value
+        assert cell.formula is None
 
 
 def test_xlwings_time_expectation_rejects_calendar_serial_even_if_value_is_time() -> (

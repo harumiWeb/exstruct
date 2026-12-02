@@ -8,6 +8,7 @@ from pathlib import Path
 from openpyxl import Workbook, load_workbook
 from openpyxl.utils.datetime import MAC_EPOCH
 import pytest
+import xlwings as xw
 
 from exstruct.edit import PatchOp, PatchRequest, patch_workbook
 import exstruct.edit.internal as internal_edit
@@ -161,6 +162,88 @@ def test_com_time_condition_uses_epoch_relative_day_serial(
     else:
         assert cell.value == current_value
     reopened.close()
+
+
+@pytest.mark.parametrize("conditional_op", ["set_value_if", "set_formula_if"])
+def test_com_fractional_time_condition_uses_value2_serial(
+    tmp_path: Path, conditional_op: str
+) -> None:
+    source = tmp_path / "fractional-time-condition-source.xlsx"
+    output = tmp_path / "fractional-time-condition-output.xlsx"
+    actual = time(3, 4, 5, 123456)
+    adjacent_neighbor = time(3, 4, 5, 123455)
+    rounded_neighbor = time(3, 4, 5, 123000)
+    workbook = Workbook()
+    sheet = workbook.active
+    assert sheet is not None
+    sheet.title = "Sheet1"
+    for cell_ref in ("A1", "A2", "A3"):
+        sheet[cell_ref] = actual
+        sheet[cell_ref].number_format = "hh:mm:ss.000"
+    workbook.save(source)
+    workbook.close()
+
+    operations: list[PatchOp] = []
+    for cell_ref, expected in (
+        ("A1", actual),
+        ("A2", adjacent_neighbor),
+        ("A3", rounded_neighbor),
+    ):
+        operation: dict[str, object] = {
+            "op": conditional_op,
+            "sheet": "Sheet1",
+            "cell": cell_ref,
+            "expected": expected.isoformat(timespec="microseconds"),
+            "expected_type": "date",
+        }
+        if conditional_op == "set_value_if":
+            operation["value"] = "updated"
+        else:
+            operation["formula"] = "=1+1"
+        operations.append(PatchOp.model_validate(operation))
+
+    result = patch_workbook(
+        PatchRequest(
+            xlsx_path=source,
+            out_dir=tmp_path,
+            out_name=output.name,
+            ops=operations,
+            backend="com",
+        )
+    )
+
+    assert result.error is None
+    assert result.engine == "com"
+    assert [item.status for item in result.patch_diff] == [
+        "applied",
+        "skipped",
+        "skipped",
+    ]
+    reopened = load_workbook(output, data_only=False)
+    sheet = reopened["Sheet1"]
+    assert sheet["A1"].value == (
+        "updated" if conditional_op == "set_value_if" else "=1+1"
+    )
+    assert sheet["A2"].number_format == "hh:mm:ss.000"
+    assert sheet["A3"].number_format == "hh:mm:ss.000"
+    reopened.close()
+
+    # Check the stored subsecond fraction directly, since openpyxl's public
+    # time conversion rounds to the display-oriented millisecond precision.
+    app = xw.App(visible=False, add_book=False)
+    try:
+        excel_book = app.books.open(str(output))
+        try:
+            for cell_ref in ("A2", "A3"):
+                excel_cell = excel_book.sheets[0].range(cell_ref)
+                assert excel_cell.number_format == "hh:mm:ss.000"
+                assert excel_cell.api.Value2 == float(
+                    f"{internal_edit._time_to_excel_serial(actual):.15g}"
+                )
+        finally:
+            excel_book.close()
+    finally:
+        app.quit()
 
 
 @pytest.mark.parametrize("conditional_op", ["set_value_if", "set_formula_if"])

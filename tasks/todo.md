@@ -87,3 +87,30 @@
 - `rtk uv run pytest tests/com/test_datetime_patch.py -m com -q --tb=short`: 22 passed in 59.51s。専用Workbookのsave/reopen確認で1900/1904 epoch、month format date condition、日付違いのtime条件、typed formula結果とauto式文字列を検証。各COM runでRPC fatal diagnostic `0x800706be` 22件と`0x800706ba` 22件が出たが、最終逐次runは全件passし、Excel processは残らなかった。全COM/精度/epochの網羅を示すものではない。
 - `rtk uv run ruff check .`、`rtk uv run mypy src/exstruct --strict`（90 files）、`rtk uv run task precommit-run`成功。pre-commit初回はruff-formatが1 fileを整形したため再実行し、最終runですべてpass。
 - local fix attempt 2の最終commit/head、PR body validator/read-back、3 thread reply/resolve、push後remote checksはこの後確定し、新規Pass3 follow-up reportに記録する。
+
+## PR #163 CodeRabbit fractional-time Value2 follow-up（fix attempt 3）
+
+### 検証計画
+
+- 最新PR #163のHEAD `18636cd163e1ca2cfc45e562676449a0cf207930`、base `8e6b2f86e03e90a42a2d4ad8c2c4a694dada0fa5`、全check、全review threadを再取得し、対象 `discussion_r4768998671` のコード位置と現状を照合する。
+- `uv.lock`のxlwings/pywin32版とMicrosoft Range.Value2、xlwings/pywin32の一次資料を確認する。fake COM rangeでValue datetimeがミリ秒丸めされ、Value2だけが`03:04:05.123456`のserialを保持する状態を作り、現在の比較が本来の期待を落とし近接値を誤matchするか再現する。可能なら専用Excel instance/workbookを作り保存再open前後のValue/Value2を計測し、既存Excelへ触れず診断を記録する。
+
+### 実施計画
+
+1. まず両conditional op共通のCOM time比較で、既存familyと`[0,1)` serial guardの後に、expected/Value2をExcelの15有効桁numeric表現へ正規化して厳密比較する。許容誤差は足さず、datetime/time `.value` のlossy比較とtimedeltaによる別丸め比較を通さない。
+2. fractional microsecondの正確なserialが一致するpositiveと、Valueが丸めた近接時刻へ一致してもValue2が別serialならnegativeとなる回帰を`set_value_if`/`set_formula_if`双方に追加する。式保持、calendar serial拒否、auto比較および既存date/duration/epoch回帰も維持する。
+3. focused tests、可能なCOM隔離実測、repo-required non-COM/non-render suite、Ruff、strict mypy、pre-commit、diff checkを実行し、COM RPC診断と未検証範囲を成功結果から分ける。
+4. 同一branchで通常commit/pushし、既存PR本文をUTF-8 bodyfile + validator + decoded read-backで更新する。対象threadへ再現と根拠・commit・検証を返信し修正確認後resolve、remote checks/thread状態を新規実装reportへ記録する。
+5. push後、全checks successかつ未解決threadゼロを確認できた場合に限り、承認済みの範囲でmatch-head mergeしmain取り込みを検証した後に元PR #138をcredit/後継URL付きでcloseする。pending/failedがあればmerge/closeせず観測状態を報告する。
+
+### 調査・実装結果
+
+- 開始時PR #163はOPEN/MERGEABLE、head/origin branch `18636cd163e1ca2cfc45e562676449a0cf207930`、base `8e6b2f86e03e90a42a2d4ad8c2c4a694dada0fa5`、remote checks 14/14成功。対象thread `discussion_r4768998671` は未解決、対象時刻比較の分岐がdatetime/time `.value` をValue2 guard後に優先していた。
+- `uv.lock`はxlwings 0.37.4 / pywin32 312。MicrosoftのRange.Value2説明はDate/Currency variantを使わずDouble値を扱う。Excelの数値精度は15桁、pywin32 b312のCOM helper sourceもVARIANT/SYSTEMTIME変換時にsubsecond解像度を失うと明記する。参照: [Microsoft Range.Value2](https://learn.microsoft.com/en-us/office/vba/api/excel.range.value2), [Microsoft Excel precision](https://support.microsoft.com/en-us/excel/change-formula-recalculation-iteration-or-precision-in-excel), [pywin32 b312 build.py](https://github.com/mhammond/pywin32/blob/b312/com/win32com/client/build.py), [xlwings 0.37.4 converters](https://docs.xlwings.org/en/0.37.4/converters.html)。
+- fake COM rangeでValue datetimeを`.123000`、Value2を`.123456`とし旧実装を試すと両conditionalで正確な期待がskip、ミリ秒丸め近傍期待が誤apply（4ケース失敗）。隔離Excel instanceではtime-formatセルの`.value`/`api.Value`/`Value2`がいずれもfloatで、保存再open後もfractionを保持した。一方、datetimeを直接COMへ書くprobeはCOM変換によりsubsecondが落ち、現コードがserial floatでwriteする設計の必要性を確認した。したがって指摘のlosy datetime分岐はコード上妥当だが、現端末のtime-only Excel読み出しではdatetime型自体は観測されなかった。
+- 読み出したValue2と期待serialをそれぞれ15有効桁へ正規化後、floatの完全一致で比較する。これはExcelの公開15桁数値精度へ揃えるもので、許容誤差/epsilonを導入せず、time familyと`[0,1)` serial guardを維持する。`auto`、formula、calendar date、duration、date1904、format処理の分岐は変更しない。
+- unit regressionsは両conditionalで正確な`03:04:05.123456`一致、隣接`03:04:05.123455`と`03:04:05.123000`不一致を確認する。COM regressionも両conditionalで3値のmatch/nonmatchを実Excel処理し、出力再open後のValue2と書式を隔離Excel instanceで確認する。
+- `rtk uv run pytest tests/edit/test_datetime_cells.py tests/mcp/test_patch_runner.py -q`: 195 passed。旧実装に対する新fake regressionは4 failedとして不具合を再現した。
+- `rtk uv run pytest tests/com/test_datetime_patch.py -m com -q --tb=short`: 24 passed / 64.03s。1900/1904、date/time/duration、formula/auto、fractional-time casesを含む。実行中に`0x800706be` Windows RPC fatal diagnosticが繰返し出たため、COM通過結果とRPC診断は分けて記録する。
+- `rtk uv run --frozen --all-extras --dev pytest -m "not com and not render" -q --cov=exstruct --cov-report=xml --cov-fail-under=80`: 1261 passed, 1 skipped, 36 deselected, coverage 85.19%; 4 DrawingML warnings。
+- `rtk uv run ruff check .`、`rtk uv run mypy src/exstruct --strict`（90 source files）、`rtk uv run task precommit-run`、`rtk git -c core.whitespace=cr-at-eol diff --check`成功。Ruffの既存removed-rule noticesあり。docs/renderは変更対象外で、この作業では再実行していない。

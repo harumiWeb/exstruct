@@ -3698,12 +3698,12 @@ def _xlwings_values_equal_for_condition(
             or not 0 <= float(serial) < 1
         ):
             return False
-        if isinstance(current_primitive, datetime):
-            return current_primitive.time() == expected
-        if isinstance(current_primitive, time):
-            return current_primitive == expected
-        expected_serial = _time_to_excel_serial(expected)
-        return timedelta(days=float(serial)) == timedelta(days=expected_serial)
+        # Excel stores numeric values with 15 significant digits. Normalize
+        # both sides to that representation, then compare exactly without an
+        # approximate tolerance.
+        actual_serial = float(f"{float(serial):.15g}")
+        expected_serial = float(f"{_time_to_excel_serial(expected):.15g}")
+        return actual_serial == expected_serial
     return _values_equal_for_condition(current_primitive, expected, expected_type)
 
 
