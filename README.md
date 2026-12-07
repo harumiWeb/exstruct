@@ -52,6 +52,10 @@ automation.
 Detection heuristics, editing workflows, and output modes are adjustable for
 LLM/RAG pipelines and local automation.
 
+## Research Use
+
+ExStruct v0.8.1 was used by OpenAI researchers in [*Surprise Masking: Private Data Filtering with Model Likelihoods*](https://arxiv.org/abs/2610.22988) (Tyagi et al., 2026, arXiv preprint). The researchers built two synthetic coding datasets around ExStruct to measure coding-task performance while testing a method to reduce memorization of unwanted information.
+
 ## Main Features
 
 - **Excel -> structured JSON**: outputs cells, shapes, charts, SmartArt, table candidates, merged-cell ranges, print areas, and auto page-break areas by sheet or by area.

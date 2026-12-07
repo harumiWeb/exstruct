@@ -41,6 +41,10 @@ host-managed integration 向けの MCP サーバーを提供し、LLM/RAG 向け
 LLM/RAG 向けに検出ヒューリスティックや出力モードを調整でき、編集ワーク
 フローも同じ責務分離で扱えます。
 
+## 研究での利用
+
+ExStruct v0.8.1 は、OpenAI の研究チームによる [*Surprise Masking: Private Data Filtering with Model Likelihoods*](https://arxiv.org/abs/2610.22988)（Tyagi ら、2026年、arXiv プレプリント）で使われました。研究チームは ExStruct を題材に2つの合成コードデータセットを作成し、不要な情報の記憶を抑える手法を試しながら、コーディング課題の成績を評価しました。
+
 ## 主な特徴
 
 - **Excel → 構造化 JSON**
