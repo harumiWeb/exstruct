@@ -298,6 +298,27 @@ set_table_detection_params(
 - **standard**: テキスト付き図形＋矢印、チャート（COM ありで取得）、テーブル候補。セルのハイパーリンクは `include_cell_links=True` を指定したときのみ出力。
 - **verbose**: すべての図形、チャート、`table_candidates`、ハイパーリンク、`colors_map`。
 
+### 保存されたセル値を保持する
+
+セル抽出は既存の正規化をデフォルトで維持します。識別子や文字列を保存時の
+値のまま扱う場合は `cell_value_mode="typed"` を指定します。文字列セルの
+`"00123"` は文字列のまま、数値 `123` は表示形式が `00000` でも数値のままです。
+Excel エラーとキャッシュ結果のない数式は `CellRow.cell_metadata` に疎に記録し、
+同じ文字列や空白セルと区別します。
+
+```python
+wb = extract("products.xlsx", cell_value_mode="typed")
+for row in wb["Products"].rows:
+    print(row.c.get("0"))  # 先頭の 0 を含む商品コード
+    print(row.cell_metadata)  # エラー、キャッシュ、日時シリアル情報がある場合
+```
+
+`include_cell_formats=True` は他のセルの表示形式も加えます。typed モードと
+組み合わせてください。typed の JSON、YAML、TOON 出力では空文字と値の型を保ちます。
+数値で保存された日時・期間は Excel シリアル値のままとなり、解釈に使う表示形式と
+1900/1904 日付体系をメタデータに含めます。表示形式だけから Excel と完全に同じ描画を
+再現するものではありません。
+
 ## エラーハンドリング / フォールバック
 
 - Excel COM 不在時はセル＋テーブル候補に自動フォールバックし、`.xlsx` / `.xlsm` では利用可能な OOXML 図形/チャートも best-effort で保持します。

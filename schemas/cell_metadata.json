@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Optional source-type and cache information for a cell.",
+  "properties": {
+    "cache_status": {
+      "anyOf": [
+        {
+          "const": "missing",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Formula cache state when the workbook stores no cached value.",
+      "title": "Cache Status"
+    },
+    "date_system": {
+      "anyOf": [
+        {
+          "enum": [
+            "1900",
+            "1904"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Workbook date system for interpreting an Excel date serial.",
+      "title": "Date System"
+    },
+    "error": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Excel error token for cells with kind 'error'.",
+      "title": "Error"
+    },
+    "kind": {
+      "description": "Stored cell value kind.",
+      "enum": [
+        "text",
+        "number",
+        "boolean",
+        "date_serial",
+        "iso_date",
+        "error",
+        "formula"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "number_format": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Excel number format; this does not represent rendered display text.",
+      "title": "Number Format"
+    }
+  },
+  "required": [
+    "kind"
+  ],
+  "title": "CellMetadata",
+  "type": "object"
+}

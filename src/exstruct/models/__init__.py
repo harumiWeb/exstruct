@@ -115,15 +115,44 @@ class MergedCells(BaseModel):
     )
 
 
+class CellMetadata(BaseModel):
+    """Optional source-type and cache information for a cell."""
+
+    kind: Literal[
+        "text", "number", "boolean", "date_serial", "iso_date", "error", "formula"
+    ] = Field(description="Stored cell value kind.")
+    error: str | None = Field(
+        default=None, description="Excel error token for cells with kind 'error'."
+    )
+    cache_status: Literal["missing"] | None = Field(
+        default=None,
+        description="Formula cache state when the workbook stores no cached value.",
+    )
+    number_format: str | None = Field(
+        default=None,
+        description="Excel number format; this does not represent rendered display text.",
+    )
+    date_system: Literal["1900", "1904"] | None = Field(
+        default=None,
+        description="Workbook date system for interpreting an Excel date serial.",
+    )
+
+
 class CellRow(BaseModel):
-    """A single row of cells with optional hyperlinks."""
+    """A single row of cells with optional hyperlinks and source metadata."""
 
     r: int = Field(description="Row index (1-based).")
-    c: dict[str, int | float | str] = Field(
-        description="Column index (string) to cell value map."
+    c: dict[str, int | float | str | bool] = Field(
+        default_factory=dict,
+        description="Column index (string) to stored cell value map.",
     )
     links: dict[str, str] | None = Field(
         default=None, description="Optional hyperlinks per column index."
+    )
+    cell_metadata: dict[str, CellMetadata] | None = Field(
+        default=None,
+        description="Optional source-type metadata keyed by the same column indices as c.",
+        exclude_if=lambda value: value is None,
     )
 
 
@@ -619,7 +648,18 @@ def convert_row_keys_to_alpha(row: CellRow) -> CellRow:
             row.links, row_index=row.r, field_name="links"
         )
 
-    return CellRow(r=row.r, c=new_c, links=new_links)
+    new_cell_metadata: dict[str, CellMetadata] | None = None
+    if row.cell_metadata:
+        new_cell_metadata = _convert_mapping_keys_to_alpha(
+            row.cell_metadata, row_index=row.r, field_name="cell_metadata"
+        )
+
+    return CellRow(
+        r=row.r,
+        c=new_c,
+        links=new_links,
+        cell_metadata=new_cell_metadata,
+    )
 
 
 def convert_sheet_keys_to_alpha(sheet: SheetData) -> SheetData:

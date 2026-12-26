@@ -4,7 +4,7 @@ import logging
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from exstruct import ExtractionMode, process_excel
 
@@ -54,6 +54,20 @@ class ExtractOptions(BaseModel):
             "(provenance, approximation_level, confidence)."
         ),
     )
+    cell_value_mode: Literal["legacy", "typed"] = Field(
+        default="legacy",
+        description="Cell value contract; typed preserves stored values and source type metadata.",
+    )
+    include_cell_formats: bool = Field(
+        default=False,
+        description="Include number formats for stored cells; requires cell_value_mode='typed'.",
+    )
+
+    @model_validator(mode="after")
+    def _validate_cell_value_options(self) -> ExtractOptions:
+        if self.include_cell_formats and self.cell_value_mode != "typed":
+            raise ValueError("include_cell_formats requires cell_value_mode='typed'")
+        return self
 
 
 class ExtractRequest(BaseModel):
@@ -136,6 +150,8 @@ def run_extract(
         auto_page_breaks_dir=auto_page_breaks_dir,
         alpha_col=options.alpha_col,
         include_backend_metadata=options.include_backend_metadata,
+        cell_value_mode=options.cell_value_mode,
+        include_cell_formats=options.include_cell_formats,
     )
     meta, meta_warnings = _try_read_workbook_meta(resolved_input)
     warnings.extend(meta_warnings)

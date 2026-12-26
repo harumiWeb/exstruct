@@ -288,7 +288,8 @@ def _register_tools(
             out_name: Optional output filename.
             options: Additional options. Supports: pretty (bool), indent (int),
                 sheets_dir (str), print_areas_dir (str), auto_page_breaks_dir (str),
-                alpha_col (bool - convert column keys to Excel-style ABC names).
+                alpha_col (bool), cell_value_mode (legacy|typed), and
+                include_cell_formats (bool; requires typed values).
 
         Returns:
             Extraction result payload.

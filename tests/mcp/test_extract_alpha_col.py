@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from pydantic import ValidationError
+import pytest
+
 from exstruct.mcp.extract_runner import ExtractOptions
 
 
@@ -28,3 +31,16 @@ def test_extract_options_from_dict() -> None:
     opts = ExtractOptions.model_validate({"alpha_col": True, "pretty": True})
     assert opts.alpha_col is True
     assert opts.pretty is True
+
+
+def test_extract_options_accept_typed_cell_contract() -> None:
+    opts = ExtractOptions.model_validate(
+        {"cell_value_mode": "typed", "include_cell_formats": True}
+    )
+    assert opts.cell_value_mode == "typed"
+    assert opts.include_cell_formats is True
+
+
+def test_extract_options_reject_formats_without_typed_mode() -> None:
+    with pytest.raises(ValidationError, match="requires cell_value_mode='typed'"):
+        ExtractOptions(include_cell_formats=True)

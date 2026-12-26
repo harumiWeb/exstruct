@@ -279,3 +279,26 @@ adrs:
       - docs/api.md
       - docs/cli.md
       - docs/mcp.md
+  - id: ADR-0018
+    title: Opt-in Typed Cell-Value Extraction
+    status: proposed
+    path: dev-docs/adr/ADR-0018-opt-in-typed-cell-value-extraction.md
+    primary_domain: extraction
+    domains:
+      - extraction
+      - schema
+      - serialization
+      - compatibility
+      - api
+      - cli
+      - mcp
+    supersedes: []
+    superseded_by: []
+    related_specs:
+      - dev-docs/specs/typed-cell-values.md
+      - dev-docs/specs/data-model.md
+      - dev-docs/specs/excel-extraction.md
+      - dev-docs/specs/ooxml-core-extraction.md
+      - docs/api.md
+      - docs/cli.md
+      - docs/mcp.md

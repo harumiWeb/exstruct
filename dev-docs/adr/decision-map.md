@@ -15,6 +15,7 @@ This document is a human-readable map for navigating ADRs by domain.
 - `ADR-0011` Extraction-Scoped Workbook Reuse and Direct Cell Reading (`proposed`)
 - `ADR-0012` Optional SciPy Border Clustering (`proposed`)
 - `ADR-0013` Default OOXML Backend for Light Extraction (`proposed`)
+- `ADR-0018` Opt-in Typed Cell-Value Extraction (`proposed`)
 
 ## mode
 
@@ -44,10 +45,12 @@ This document is a human-readable map for navigating ADRs by domain.
 ## schema
 
 - `ADR-0003` Output Serialization Omission Policy (`accepted`)
+- `ADR-0018` Opt-in Typed Cell-Value Extraction (`proposed`)
 
 ## serialization
 
 - `ADR-0003` Output Serialization Omission Policy (`accepted`)
+- `ADR-0018` Opt-in Typed Cell-Value Extraction (`proposed`)
 
 ## compatibility
 
@@ -55,6 +58,7 @@ This document is a human-readable map for navigating ADRs by domain.
 - `ADR-0014` Retain File-First COM Extraction (`proposed`)
 - `ADR-0015` Hybrid Rendered Color Extraction (`proposed`)
 - `ADR-0017` Typed Date and Duration Patch Values (`proposed`)
+- `ADR-0018` Opt-in Typed Cell-Value Extraction (`proposed`)
 
 - `ADR-0003` Output Serialization Omission Policy (`accepted`)
 - `ADR-0004` Patch Backend Selection Policy (`accepted`)
@@ -80,6 +84,7 @@ This document is a human-readable map for navigating ADRs by domain.
 - `ADR-0005` PathPolicy Safety Boundary (`accepted`)
 - `ADR-0006` Public Edit API and Host-Owned Safety Boundary (`accepted`)
 - `ADR-0017` Typed Date and Duration Patch Values (`proposed`)
+- `ADR-0018` Opt-in Typed Cell-Value Extraction (`proposed`)
 
 ## safety
 
@@ -101,6 +106,7 @@ This document is a human-readable map for navigating ADRs by domain.
 
 - `ADR-0006` Public Edit API and Host-Owned Safety Boundary (`accepted`)
 - `ADR-0017` Typed Date and Duration Patch Values (`proposed`)
+- `ADR-0018` Opt-in Typed Cell-Value Extraction (`proposed`)
 
 ## cli
 
@@ -108,6 +114,7 @@ This document is a human-readable map for navigating ADRs by domain.
 - `ADR-0008` Extraction CLI Runtime Capability Validation (`accepted`)
 - `ADR-0009` Single CLI Skill for Agent Workflows (`proposed`)
 - `ADR-0017` Typed Date and Duration Patch Values (`proposed`)
+- `ADR-0018` Opt-in Typed Cell-Value Extraction (`proposed`)
 
 ## Supersession Relationships
 

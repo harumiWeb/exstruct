@@ -10,6 +10,7 @@ repository to access the raw files.
 - `schemas/workbook.json` — `WorkbookData`
 - `schemas/sheet.json` — `SheetData`
 - `schemas/cell_row.json` — `CellRow`
+- `schemas/cell_metadata.json` — `CellMetadata`
 - `schemas/shape.json` — `Shape`
 - `schemas/arrow.json`  `Arrow`
 - `schemas/smartart.json`  `SmartArt`

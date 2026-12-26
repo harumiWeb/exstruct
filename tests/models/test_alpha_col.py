@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from exstruct.models import (
+    CellMetadata,
     CellRow,
     MergedCells,
     SheetData,
@@ -56,6 +57,24 @@ class TestConvertRowKeysToAlpha:
         )
         result = convert_row_keys_to_alpha(row)
         assert result.links == {"A": "http://example.com"}
+
+    def test_cell_metadata_converted_with_cell_keys(self) -> None:
+        row = CellRow(
+            r=1,
+            c={"0": "00123", "2": ""},
+            cell_metadata={
+                "0": CellMetadata(kind="text"),
+                "2": CellMetadata(kind="text"),
+                "3": CellMetadata(kind="error", error="#N/A"),
+            },
+        )
+
+        result = convert_row_keys_to_alpha(row)
+
+        assert result.c == {"A": "00123", "C": ""}
+        assert result.cell_metadata is not None
+        assert set(result.cell_metadata) == {"A", "C", "D"}
+        assert result.cell_metadata["D"].error == "#N/A"
 
     def test_no_links(self) -> None:
         row = CellRow(r=1, c={"0": 1}, links=None)

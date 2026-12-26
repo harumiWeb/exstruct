@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import deque
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import time
@@ -14,7 +14,7 @@ import math
 import os
 from pathlib import Path
 import re
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Literal, Protocol
 
 import numpy as np
 
@@ -28,6 +28,7 @@ from .cell_types import (
     WorkbookFormulasMap as WorkbookFormulasMap,
 )
 from .openpyxl_session import OpenpyxlExtractionSession
+from .typed_cells import cell_metadata, validate_cell_value_options
 from .workbook import openpyxl_workbook
 
 if TYPE_CHECKING:
@@ -50,6 +51,27 @@ XL_EDGE_TOP = 8
 XL_EDGE_BOTTOM = 9
 XL_EDGE_RIGHT = 10
 MatrixInput = Sequence[Sequence[object]] | Sequence[object]
+
+
+class _XlrdFormat(Protocol):
+    format_str: str
+
+
+class _XlrdXF(Protocol):
+    format_key: int
+
+
+class _XlrdCell(Protocol):
+    ctype: int
+    value: object
+    xf_index: int
+
+
+class _XlrdBook(Protocol):
+    datemode: int
+    xf_list: Sequence[_XlrdXF]
+    format_map: Mapping[int, _XlrdFormat]
+
 
 # Detection tuning parameters (can be overridden via set_table_detection_params)
 _DETECTION_CONFIG = {
@@ -723,7 +745,11 @@ def _normalize_cell_value(value: object) -> int | float | str | None:
 
 
 def extract_sheet_cells_openpyxl_ws(
-    ws: Worksheet | ReadOnlyWorksheet, *, include_links: bool
+    ws: Worksheet | ReadOnlyWorksheet,
+    *,
+    include_links: bool,
+    cell_value_mode: str = "legacy",
+    include_cell_formats: bool = False,
 ) -> list[CellRow]:
     """Extract cached values from an already open data-only worksheet.
 
@@ -731,7 +757,10 @@ def extract_sheet_cells_openpyxl_ws(
     retained when their row has another emitted value; link-only rows are not
     invented. Worksheet ownership and closing remain with the caller.
     """
+
     from openpyxl.worksheet.worksheet import Worksheet
+
+    cell_value_mode = validate_cell_value_options(cell_value_mode, include_cell_formats)
 
     cell_rows: Iterable[
         tuple[int, Iterable[tuple[int, Cell | MergedCell | ReadOnlyCell | EmptyCell]]]
@@ -750,6 +779,11 @@ def extract_sheet_cells_openpyxl_ws(
             (row_number, enumerate(row))
             for row_number, row in enumerate(ws.iter_rows(), start=1)
         )
+    if cell_value_mode == "typed":
+        return _extract_typed_openpyxl_ws(
+            ws, include_links=include_links, include_cell_formats=include_cell_formats
+        )
+
     rows: list[CellRow] = []
     for row_number, row in cell_rows:
         values: dict[str, int | float | str] = {}
@@ -773,6 +807,101 @@ def extract_sheet_cells_openpyxl_ws(
         if values:
             rows.append(CellRow(r=row_number, c=values, links=links or None))
     return rows
+
+
+def _extract_typed_openpyxl_ws(
+    ws: Worksheet | ReadOnlyWorksheet,
+    *,
+    include_links: bool,
+    include_cell_formats: bool,
+) -> list[CellRow]:
+    """Extract available typed values without guessing converted date serials."""
+    from openpyxl.worksheet.worksheet import Worksheet
+
+    cell_rows: Iterable[
+        tuple[int, Iterable[tuple[int, Cell | MergedCell | ReadOnlyCell | EmptyCell]]]
+    ]
+    if isinstance(ws, Worksheet):
+        cell_rows = (
+            (row_number, ((coordinate[1] - 1, cell) for coordinate, cell in group))
+            for row_number, group in groupby(
+                sorted(ws._cells.items()), key=lambda entry: entry[0][0]
+            )
+        )
+    else:
+        cell_rows = (
+            (row_number, enumerate(row))
+            for row_number, row in enumerate(ws.iter_rows(), start=1)
+        )
+    rows: list[CellRow] = []
+    for row_number, row in cell_rows:
+        values: dict[str, int | float | str | bool] = {}
+        metadata: dict[str, dict[str, str]] = {}
+        links: dict[str, str] = {}
+        for column, cell in row:
+            key = str(column)
+            typed = _typed_openpyxl_cell(
+                cell, include_cell_formats=include_cell_formats
+            )
+            if typed is None:
+                continue
+            value, cell_info = typed
+            if value is not None:
+                values[key] = value
+            if cell_info:
+                metadata[key] = cell_info
+            if include_links:
+                link = getattr(cell, "hyperlink", None)
+                target = getattr(link, "target", None) if link else None
+                if target:
+                    links[key] = target
+        if values or metadata:
+            rows.append(
+                CellRow(
+                    r=row_number,
+                    c=values,
+                    links=links or None,
+                    cell_metadata=metadata or None,
+                )
+            )
+    return rows
+
+
+def _typed_openpyxl_cell(
+    cell: Cell | MergedCell | ReadOnlyCell | EmptyCell,
+    *,
+    include_cell_formats: bool,
+) -> tuple[str | int | float | bool | None, dict[str, str]] | None:
+    """Read an openpyxl scalar when its original stored form remains available."""
+    from datetime import date, datetime, time, timedelta
+
+    value = cell.value
+    if value is None:
+        return None
+    if cell.data_type == "e":
+        return None, cell_metadata("error", error=str(value))
+    if isinstance(value, (date, datetime, time, timedelta)):
+        raise ValueError(
+            "Typed date extraction needs raw source storage; use a "
+            "file-backed cell reader instead of an open worksheet"
+        )
+    kind: Literal["boolean", "number", "text"]
+    if isinstance(value, bool):
+        kind = "boolean"
+    elif isinstance(value, (int, float)):
+        kind = "number"
+    elif isinstance(value, str):
+        kind = "text"
+    else:
+        raise ValueError("Typed cell extraction cannot represent this openpyxl value")
+    if value == "" or include_cell_formats:
+        number_format = (
+            str(getattr(cell, "number_format", "General"))
+            if include_cell_formats
+            else None
+        )
+        return value, cell_metadata(kind, number_format=number_format)
+    return value, {}
 
 
 def _xls_cell_value(value: object, cell_type: int, datemode: int) -> object:
@@ -808,34 +937,154 @@ def _xls_cell_value(value: object, cell_type: int, datemode: int) -> object:
     return value
 
 
-def _extract_sheet_cells_xls(file_path: Path) -> dict[str, list[CellRow]]:
+def _extract_sheet_cells_xls(
+    file_path: Path,
+    *,
+    cell_value_mode: str = "legacy",
+    include_cell_formats: bool = False,
+) -> dict[str, list[CellRow]]:
     """Read legacy BIFF cached values; do not add rich XLS artifacts."""
     import xlrd
 
-    book = xlrd.open_workbook(str(file_path), on_demand=True)
+    cell_value_mode = validate_cell_value_options(cell_value_mode, include_cell_formats)
+
+    book = (
+        xlrd.open_workbook(str(file_path), on_demand=True, formatting_info=True)
+        if cell_value_mode == "typed"
+        else xlrd.open_workbook(str(file_path), on_demand=True)
+    )
     try:
         result: dict[str, list[CellRow]] = {}
         for sheet in book.sheets():
             rows: list[CellRow] = []
             for row_index in range(sheet.nrows):
-                values: dict[str, int | float | str] = {}
+                values: dict[str, int | float | str | bool] = {}
+                metadata: dict[str, dict[str, str]] = {}
                 for column, cell in enumerate(sheet.row(row_index)):
-                    value = _xls_cell_value(cell.value, cell.ctype, book.datemode)
-                    normalized = _normalize_cell_value(value)
+                    if cell_value_mode == "typed":
+                        typed = _typed_xls_cell_value(
+                            book,
+                            cell,
+                            xlrd.error_text_from_code,
+                            include_cell_formats=include_cell_formats,
+                        )
+                        if typed is not None:
+                            value, cell_info = typed
+                            key = str(column)
+                            if value is not None:
+                                values[key] = value
+                            if cell_info:
+                                metadata[key] = cell_info
+                        continue
+                    legacy_value = _xls_cell_value(
+                        cell.value, cell.ctype, book.datemode
+                    )
+                    normalized = _normalize_cell_value(legacy_value)
                     if normalized is not None:
                         values[str(column)] = normalized
-                if values:
-                    rows.append(CellRow(r=row_index + 1, c=values))
+                if values or metadata:
+                    rows.append(
+                        CellRow(
+                            r=row_index + 1,
+                            c=values,
+                            cell_metadata=metadata or None,
+                        )
+                    )
             result[sheet.name] = rows
         return result
     finally:
         book.release_resources()
 
 
-def extract_sheet_cells(file_path: Path) -> dict[str, list[CellRow]]:
+def _typed_xls_cell_value(
+    book: _XlrdBook,
+    cell: _XlrdCell,
+    error_text_from_code: Mapping[int, str],
+    *,
+    include_cell_formats: bool,
+) -> tuple[str | int | float | bool | None, dict[str, str]] | None:
+    """Return BIFF stored scalar and source metadata from xlrd records."""
+    from xlrd import (
+        XL_CELL_BLANK,
+        XL_CELL_BOOLEAN,
+        XL_CELL_DATE,
+        XL_CELL_EMPTY,
+        XL_CELL_ERROR,
+        XL_CELL_NUMBER,
+        XL_CELL_TEXT,
+    )
+
+    cell_type = cell.ctype
+    if cell_type in {XL_CELL_EMPTY, XL_CELL_BLANK}:
+        return None
+    if cell_type == XL_CELL_ERROR:
+        try:
+            error = error_text_from_code.get(int(str(cell.value)))
+        except (TypeError, ValueError):
+            error = str(cell.value)
+        if error is None:
+            error = str(cell.value)
+        return None, cell_metadata("error", error=error)
+
+    value = cell.value
+    kind: Literal["boolean", "number", "text"]
+    if cell_type == XL_CELL_BOOLEAN:
+        scalar: str | int | float | bool = bool(value)
+        kind = "boolean"
+    elif cell_type == XL_CELL_DATE:
+        scalar = float(str(value))
+        xf = book.xf_list[cell.xf_index]
+        format_record = book.format_map.get(xf.format_key)
+        return scalar, cell_metadata(
+            "date_serial",
+            number_format=format_record.format_str if format_record else "General",
+            date_system="1904" if book.datemode else "1900",
+        )
+    elif cell_type == XL_CELL_TEXT:
+        scalar = str(value)
+        kind = "text"
+    elif cell_type == XL_CELL_NUMBER:
+        number = float(str(value))
+        integral = int(number)
+        scalar = integral if integral == number else number
+        kind = "number"
+    else:
+        return None
+
+    if scalar == "" or include_cell_formats:
+        xf = book.xf_list[cell.xf_index]
+        format_record = book.format_map.get(xf.format_key)
+        return scalar, cell_metadata(
+            kind,
+            number_format=(format_record.format_str if format_record else "General")
+            if include_cell_formats
+            else None,
+        )
+    return scalar, {}
+
+
+def extract_sheet_cells(
+    file_path: Path,
+    *,
+    cell_value_mode: str = "legacy",
+    include_cell_formats: bool = False,
+) -> dict[str, list[CellRow]]:
     """Read cached values directly, preserving sheet order and sparse rows."""
+    cell_value_mode = validate_cell_value_options(cell_value_mode, include_cell_formats)
     if file_path.suffix.lower() == ".xls":
-        return _extract_sheet_cells_xls(file_path)
+        return _extract_sheet_cells_xls(
+            file_path,
+            cell_value_mode=cell_value_mode,
+            include_cell_formats=include_cell_formats,
+        )
+    if cell_value_mode == "typed":
+        from .ooxml_session import OoxmlExtractionSession
+
+        with OoxmlExtractionSession(file_path) as session:
+            return session.extract_cells(
+                cell_value_mode="typed",
+                include_cell_formats=include_cell_formats,
+            )
     with openpyxl_workbook(file_path, data_only=True, read_only=True) as wb:
         result: dict[str, list[CellRow]] = {}
         for ws in wb.worksheets:
@@ -845,11 +1094,32 @@ def extract_sheet_cells(file_path: Path) -> dict[str, list[CellRow]]:
         return result
 
 
-def extract_sheet_cells_with_links(file_path: Path) -> dict[str, list[CellRow]]:
+def extract_sheet_cells_with_links(
+    file_path: Path,
+    *,
+    cell_value_mode: str = "legacy",
+    include_cell_formats: bool = False,
+) -> dict[str, list[CellRow]]:
     """Extract cells and hyperlink targets with a single workbook lifetime."""
+    cell_value_mode = validate_cell_value_options(cell_value_mode, include_cell_formats)
     if file_path.suffix.lower() == ".xls":
         # XLS hyperlinks were never supported by the openpyxl link reader.
-        return extract_sheet_cells(file_path)
+        if cell_value_mode == "legacy":
+            return extract_sheet_cells(file_path)
+        return extract_sheet_cells(
+            file_path,
+            cell_value_mode=cell_value_mode,
+            include_cell_formats=include_cell_formats,
+        )
+    if cell_value_mode == "typed":
+        from .ooxml_session import OoxmlExtractionSession
+
+        with OoxmlExtractionSession(file_path) as session:
+            return session.extract_cells(
+                include_links=True,
+                cell_value_mode="typed",
+                include_cell_formats=include_cell_formats,
+            )
     with openpyxl_workbook(file_path, data_only=True, read_only=False) as wb:
         return {
             ws.title: extract_sheet_cells_openpyxl_ws(ws, include_links=True)

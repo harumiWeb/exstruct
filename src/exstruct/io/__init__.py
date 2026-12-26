@@ -10,6 +10,7 @@ from ..core.ranges import RangeBounds, parse_range_zero_based
 from ..errors import OutputError, SerializationError
 from ..models import (
     Arrow,
+    CellMetadata,
     CellRow,
     Chart,
     PrintArea,
@@ -89,6 +90,24 @@ def _without_print_area_view_backend_metadata(view: PrintAreaView) -> PrintAreaV
     )
 
 
+def _typed_empty_text_cell_keys(
+    cells: dict[object, object], metadata: dict[object, object]
+) -> set[str]:
+    """Find empty text values that typed serialization must retain."""
+    keep: set[str] = set()
+    for key, value in cells.items():
+        cell_metadata = metadata.get(key)
+        if isinstance(cell_metadata, CellMetadata):
+            kind: object = cell_metadata.kind
+        elif isinstance(cell_metadata, dict):
+            kind = cell_metadata.get("kind")
+        else:
+            kind = None
+        if isinstance(key, str) and value == "" and kind == "text":
+            keep.add(key)
+    return keep
+
+
 def dict_without_empty_values(obj: object) -> JsonStructure:
     """
     Remove None, empty string, empty list, and empty dict values from a nested structure or supported model object.
@@ -102,11 +121,37 @@ def dict_without_empty_values(obj: object) -> JsonStructure:
         JsonStructure: The input structure with empty values removed, preserving other values and nesting.
     """
     if isinstance(obj, dict):
-        return {
-            k: dict_without_empty_values(v)
-            for k, v in obj.items()
-            if v not in [None, "", [], {}]
-        }
+        if "cell_metadata" not in obj:
+            return {
+                key: dict_without_empty_values(value)
+                for key, value in obj.items()
+                if value not in [None, "", [], {}]
+            }
+        cells = obj.get("c")
+        cell_metadata = obj.get("cell_metadata")
+        if isinstance(cells, dict) and isinstance(cell_metadata, dict):
+            typed_empty_text = _typed_empty_text_cell_keys(cells, cell_metadata)
+        else:
+            typed_empty_text = set()
+        if not typed_empty_text:
+            return {
+                k: dict_without_empty_values(v)
+                for k, v in obj.items()
+                if v not in [None, "", [], {}]
+            }
+
+        cleaned: dict[str, JsonStructure] = {}
+        for key, value in obj.items():
+            if key == "c" and typed_empty_text and isinstance(value, dict):
+                cleaned[key] = {
+                    cell_key: dict_without_empty_values(cell_value)
+                    for cell_key, cell_value in value.items()
+                    if cell_value not in [None, "", [], {}]
+                    or cell_key in typed_empty_text
+                }
+            elif value not in [None, "", [], {}]:
+                cleaned[key] = dict_without_empty_values(value)
+        return cleaned
     if isinstance(obj, list):
         return [
             dict_without_empty_values(v) for v in obj if v not in [None, "", [], {}]
@@ -200,14 +245,35 @@ def _row_in_area(row: CellRow, area: PrintArea) -> bool:
     return area.r1 <= row.r <= area.r2
 
 
+def _filter_cell_metadata_to_area(
+    metadata: dict[str, CellMetadata], area: PrintArea, *, normalize: bool
+) -> dict[str, CellMetadata]:
+    """Keep metadata inside a print area and apply the same column offset."""
+    filtered: dict[str, CellMetadata] = {}
+    for column, cell_metadata in metadata.items():
+        try:
+            column_index = int(column)
+        except Exception:
+            continue
+        if area.c1 <= column_index <= area.c2:
+            key = str(column_index - area.c1) if normalize else column
+            filtered[key] = cell_metadata
+    return filtered
+
+
 def _filter_row_to_area(
     row: CellRow, area: PrintArea, *, normalize: bool = False
 ) -> CellRow | None:
     if not _row_in_area(row, area):
         return None
 
-    filtered_cells: dict[str, int | float | str] = {}
+    filtered_cells: dict[str, int | float | str | bool] = {}
     filtered_links: dict[str, str] = {}
+    filtered_metadata = (
+        _filter_cell_metadata_to_area(row.cell_metadata, area, normalize=normalize)
+        if row.cell_metadata
+        else {}
+    )
 
     for col_idx_str, value in row.c.items():
         try:
@@ -228,11 +294,16 @@ def _filter_row_to_area(
                 key = str(col_idx - area.c1) if normalize else col_idx_str
                 filtered_links[key] = url
 
-    if not filtered_cells and not filtered_links:
+    if not filtered_cells and not filtered_links and not filtered_metadata:
         return None
 
     new_row_idx = row.r - area.r1 if normalize else row.r
-    return CellRow(r=new_row_idx, c=filtered_cells, links=filtered_links or None)
+    return CellRow(
+        r=new_row_idx,
+        c=filtered_cells,
+        links=filtered_links or None,
+        cell_metadata=filtered_metadata or None,
+    )
 
 
 def _filter_table_candidates_to_area(

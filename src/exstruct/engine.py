@@ -18,6 +18,12 @@ from .constraints import (
 from .models import SheetData, WorkbookData
 
 ExtractionMode = Literal["light", "libreoffice", "standard", "verbose"]
+CellValueMode = Literal["legacy", "typed"]
+
+
+class _CellValueOptionKwargs(TypedDict, total=False):
+    cell_value_mode: CellValueMode
+    include_cell_formats: bool
 
 
 def set_table_detection_params(
@@ -53,10 +59,23 @@ def extract_workbook(
     include_formulas_map: bool | None = None,
     include_merged_cells: bool | None = None,
     include_merged_values_in_rows: bool = True,
+    cell_value_mode: CellValueMode = "legacy",
+    include_cell_formats: bool = False,
 ) -> WorkbookData:
     """Lazily proxy workbook extraction."""
     from .core.integrate import extract_workbook as extract_workbook_impl
 
+    if cell_value_mode not in {"legacy", "typed"}:
+        raise ValueError(f"Unsupported cell value mode: {cell_value_mode}")
+    if include_cell_formats and cell_value_mode != "typed":
+        raise ValueError("include_cell_formats requires cell_value_mode='typed'")
+
+    optional_cell_options: _CellValueOptionKwargs = {}
+    if cell_value_mode != "legacy" or include_cell_formats:
+        optional_cell_options = {
+            "cell_value_mode": cell_value_mode,
+            "include_cell_formats": include_cell_formats,
+        }
     return extract_workbook_impl(
         file_path,
         mode=mode,
@@ -69,6 +88,7 @@ def extract_workbook(
         include_formulas_map=include_formulas_map,
         include_merged_cells=include_merged_cells,
         include_merged_values_in_rows=include_merged_values_in_rows,
+        **optional_cell_options,
     )
 
 
@@ -272,6 +292,8 @@ class StructOptions:
         colors: Color extraction options.
         alpha_col: When True, convert CellRow column keys to Excel-style
             ABC names (A, B, ..., Z, AA, ...) instead of 0-based numeric strings.
+        cell_value_mode: "legacy" keeps current normalization; "typed" preserves stored values and cell metadata.
+        include_cell_formats: Include number formats for cells; requires typed mode.
     """
 
     mode: ExtractionMode = "standard"
@@ -285,6 +307,14 @@ class StructOptions:
     include_merged_values_in_rows: bool = True
     colors: ColorsOptions = field(default_factory=ColorsOptions)
     alpha_col: bool = False
+    cell_value_mode: CellValueMode = "legacy"
+    include_cell_formats: bool = False
+
+    def __post_init__(self) -> None:
+        if self.cell_value_mode not in {"legacy", "typed"}:
+            raise ValueError(f"Unsupported cell value mode: {self.cell_value_mode}")
+        if self.include_cell_formats and self.cell_value_mode != "typed":
+            raise ValueError("include_cell_formats requires cell_value_mode='typed'")
 
 
 class FormatOptions(BaseModel):
@@ -646,6 +676,15 @@ class ExStructEngine:
             include_auto_page_breaks=include_auto_page_breaks,
         )
         with self._table_params_scope():
+            optional_cell_options: _CellValueOptionKwargs = {}
+            if (
+                self.options.cell_value_mode != "legacy"
+                or self.options.include_cell_formats
+            ):
+                optional_cell_options = {
+                    "cell_value_mode": self.options.cell_value_mode,
+                    "include_cell_formats": self.options.include_cell_formats,
+                }
             workbook = extract_workbook(
                 normalized_file_path,
                 mode=mode,
@@ -658,6 +697,7 @@ class ExStructEngine:
                 include_formulas_map=self.options.include_formulas_map,
                 include_merged_cells=self.options.include_merged_cells,
                 include_merged_values_in_rows=self.options.include_merged_values_in_rows,
+                **optional_cell_options,
             )
         if self.options.alpha_col:
             workbook = convert_workbook_keys_to_alpha(workbook)

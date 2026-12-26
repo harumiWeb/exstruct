@@ -138,6 +138,8 @@ class ExtractionInputs:
     use_com_for_formulas: bool
     include_merged_cells: bool
     include_merged_values_in_rows: bool
+    cell_value_mode: Literal["legacy", "typed"] = "legacy"
+    include_cell_formats: bool = False
 
 
 @dataclass
@@ -260,6 +262,8 @@ def resolve_extraction_inputs(
     include_formulas_map: bool | None,
     include_merged_cells: bool | None,
     include_merged_values_in_rows: bool,
+    cell_value_mode: Literal["legacy", "typed"] = "legacy",
+    include_cell_formats: bool = False,
 ) -> ExtractionInputs:
     """Resolve include flags and normalize inputs for the pipeline.
 
@@ -285,6 +289,10 @@ def resolve_extraction_inputs(
     allowed_modes: set[str] = {"light", "libreoffice", "standard", "verbose"}
     if mode not in allowed_modes:
         raise ValueError(f"Unsupported mode: {mode}")
+    if cell_value_mode not in {"legacy", "typed"}:
+        raise ValueError(f"Unsupported cell value mode: {cell_value_mode}")
+    if include_cell_formats and cell_value_mode != "typed":
+        raise ValueError("include_cell_formats requires cell_value_mode='typed'")
 
     normalized_file_path = file_path if isinstance(file_path, Path) else Path(file_path)
     file_suffix = normalized_file_path.suffix.lower()
@@ -339,6 +347,8 @@ def resolve_extraction_inputs(
         use_com_for_formulas=use_com_for_formulas,
         include_merged_cells=resolved_merged_cells,
         include_merged_values_in_rows=include_merged_values_in_rows,
+        cell_value_mode=cell_value_mode,
+        include_cell_formats=include_cell_formats,
     )
 
 
@@ -637,7 +647,16 @@ def step_extract_cells(
         artifacts: Artifact container to update.
     """
     backend = OpenpyxlBackend(inputs.file_path, session=artifacts.openpyxl_session)
-    artifacts.cell_data = backend.extract_cells(include_links=inputs.include_cell_links)
+    if inputs.cell_value_mode == "typed":
+        artifacts.cell_data = backend.extract_cells(
+            include_links=inputs.include_cell_links,
+            cell_value_mode=inputs.cell_value_mode,
+            include_cell_formats=inputs.include_cell_formats,
+        )
+    else:
+        artifacts.cell_data = backend.extract_cells(
+            include_links=inputs.include_cell_links
+        )
 
 
 def step_extract_print_areas_openpyxl(
@@ -899,7 +918,7 @@ def _filter_rows_excluding_merged_values(
         if not intervals:
             filtered_rows.append(row)
             continue
-        filtered_cells: dict[str, int | float | str] = {}
+        filtered_cells: dict[str, int | float | str | bool] = {}
         for col_key, value in row.c.items():
             col_index = _safe_col_index(col_key)
             if col_index is None:
@@ -907,18 +926,32 @@ def _filter_rows_excluding_merged_values(
                 continue
             if not _col_in_intervals(col_index, intervals):
                 filtered_cells[col_key] = value
-        if not filtered_cells:
+        filtered_metadata = {
+            key: metadata
+            for key, metadata in (row.cell_metadata or {}).items()
+            if (column := _safe_col_index(key)) is None
+            or not _col_in_intervals(column, intervals)
+        }
+        if not filtered_cells and not filtered_metadata:
             continue
         filtered_links = None
         if row.links:
             filtered_links = {
                 col_key: link
                 for col_key, link in row.links.items()
-                if col_key in filtered_cells
+                if col_key in filtered_cells or col_key in filtered_metadata
             }
             if not filtered_links:
                 filtered_links = None
-        filtered_rows.append(CellRow(r=row.r, c=filtered_cells, links=filtered_links))
+        filtered_rows.append(
+            row.model_copy(
+                update={
+                    "c": filtered_cells,
+                    "links": filtered_links,
+                    "cell_metadata": filtered_metadata or None,
+                }
+            )
+        )
     return filtered_rows
 
 
@@ -1207,8 +1240,17 @@ def _run_ooxml_pipeline(
     inputs: ExtractionInputs, session: OoxmlExtractionSession
 ) -> PipelineResult:
     """Build a complete light result inside the archive's ownership scope."""
+    cell_data = (
+        session.extract_cells(
+            include_links=inputs.include_cell_links,
+            cell_value_mode=inputs.cell_value_mode,
+            include_cell_formats=inputs.include_cell_formats,
+        )
+        if inputs.cell_value_mode == "typed"
+        else session.extract_cells(include_links=inputs.include_cell_links)
+    )
     artifacts = ExtractionArtifacts(
-        cell_data=session.extract_cells(include_links=inputs.include_cell_links),
+        cell_data=cell_data,
         print_area_data=session.extract_print_areas()
         if inputs.include_print_areas
         else {},

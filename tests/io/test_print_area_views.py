@@ -4,6 +4,7 @@ from pathlib import Path
 from exstruct.io import save_print_area_views
 from exstruct.models import (
     Arrow,
+    CellMetadata,
     CellRow,
     Chart,
     PrintArea,
@@ -120,3 +121,40 @@ def test_save_print_area_views_no_print_areas_returns_empty(tmp_path: Path) -> N
     wb.sheets["Sheet1"].print_areas = []
     written = save_print_area_views(wb, tmp_path, fmt="json")
     assert written == {}
+
+
+def test_print_area_filter_keeps_only_in_range_cell_metadata(tmp_path: Path) -> None:
+    wb = _workbook_with_print_area()
+    wb.sheets["Sheet1"].rows = [
+        CellRow(
+            r=1,
+            c={"0": "00123", "2": "outside"},
+            cell_metadata={
+                "0": CellMetadata(kind="text"),
+                "2": CellMetadata(kind="text"),
+                "3": CellMetadata(kind="error", error="#N/A"),
+            },
+        ),
+        CellRow(
+            r=2,
+            cell_metadata={
+                "0": CellMetadata(kind="formula", cache_status="missing"),
+                "3": CellMetadata(kind="formula", cache_status="missing"),
+            },
+        ),
+    ]
+
+    written = save_print_area_views(wb, tmp_path, fmt="json", normalize=True)
+    payload = json.loads(next(iter(written.values())).read_text(encoding="utf-8"))
+
+    assert payload["rows"] == [
+        {
+            "r": 0,
+            "c": {"0": "00123"},
+            "cell_metadata": {"0": {"kind": "text"}},
+        },
+        {
+            "r": 1,
+            "cell_metadata": {"0": {"kind": "formula", "cache_status": "missing"}},
+        },
+    ]

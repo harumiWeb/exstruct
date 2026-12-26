@@ -23,7 +23,9 @@ _ALLOWED_CLI_FLAGS: set[str] = {
     "-f",
     "-o",
     "--auto-page-breaks-dir",
+    "--cell-value-mode",
     "--format",
+    "--include-cell-formats",
     "--include-backend-metadata",
     "--image",
     "--mode",
@@ -338,6 +340,43 @@ def test_cli_forwards_include_backend_metadata_flag(
     result = _run_cli([str(xlsx), "-o", str(out_json), "--include-backend-metadata"])
     assert result.returncode == 0
     assert captured["include_backend_metadata"] is True
+
+
+def test_cli_forwards_typed_cell_options(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    xlsx = _prepare_sample_excel(tmp_path)
+    captured: dict[str, object] = {}
+
+    def _capture_process_excel(*_args: object, **kwargs: object) -> None:
+        captured.update(kwargs)
+
+    monkeypatch.setattr("exstruct.cli.main.process_excel", _capture_process_excel)
+    result = _run_cli(
+        [
+            str(xlsx),
+            "--cell-value-mode",
+            "typed",
+            "--include-cell-formats",
+        ]
+    )
+    assert result.returncode == 0
+    assert captured["cell_value_mode"] == "typed"
+    assert captured["include_cell_formats"] is True
+
+
+def test_cli_rejects_cell_formats_without_typed_mode(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    xlsx = _prepare_sample_excel(tmp_path)
+
+    def _raise_process_excel(*_args: object, **_kwargs: object) -> None:
+        raise AssertionError("process_excel must not run for invalid cell options")
+
+    monkeypatch.setattr("exstruct.cli.main.process_excel", _raise_process_excel)
+    result = _run_cli([str(xlsx), "--include-cell-formats"])
+    assert result.returncode == 1
+    assert "requires --cell-value-mode typed" in result.stdout
 
 
 def test_CLI_print_areas_dir_outputs_files(tmp_path: Path) -> None:

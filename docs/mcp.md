@@ -137,6 +137,8 @@ Example:
 - Set `options.alpha_col=false` if you need legacy 0-based numeric string keys.
 - `options.include_backend_metadata` defaults to `false` to keep shape/chart output compact.
 - Set `options.include_backend_metadata=true` when you need `provenance`, `approximation_level`, and `confidence`.
+- `options.cell_value_mode` defaults to `"legacy"`. Set it to `"typed"` to preserve stored strings and number/boolean types, with sparse `cell_metadata` for Excel errors, uncached formulas, and date serials.
+- Set `options.include_cell_formats=true` with typed mode to include number formats for other cells as well. Date serial metadata always carries its format and 1900/1904 date system.
 - `mode` is an extraction detail level (not sheet scope):
 
 | Mode | When to use | Main output characteristics |
@@ -167,6 +169,17 @@ Example sequence:
 
 ```json
 { "tool": "exstruct_extract", "xlsx_path": "C:\\data\\book.xlsx", "mode": "standard", "format": "json" }
+```
+
+To keep stored product codes such as `"00123"` distinct from numeric `123`,
+pass the options through the extraction tool:
+
+```json
+{
+  "tool": "exstruct_extract",
+  "xlsx_path": "C:\\data\\products.xlsx",
+  "options": { "cell_value_mode": "typed", "include_cell_formats": true }
+}
 ```
 
 ```json

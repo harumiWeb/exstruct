@@ -1,4 +1,5 @@
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Never
 
 from _pytest.monkeypatch import MonkeyPatch
@@ -77,3 +78,33 @@ def test_extract_workbook_with_links(monkeypatch: MonkeyPatch, tmp_path: Path) -
     row = result.sheets["Sheet1"].rows[0]
     assert isinstance(row, CellRow)
     assert row.links == {"0": "http://example.com"}
+
+
+def test_extract_workbook_forwards_typed_cell_options(
+    monkeypatch: MonkeyPatch, tmp_path: Path
+) -> None:
+    path = tmp_path / "typed.xlsx"
+    path.write_bytes(b"workbook")
+    captured: dict[str, object] = {}
+    expected = object()
+
+    def _resolve(_path: Path, **kwargs: object) -> object:
+        captured.update(kwargs)
+        return object()
+
+    def _run(_inputs: object) -> SimpleNamespace:
+        return SimpleNamespace(workbook=expected)
+
+    monkeypatch.setattr(integrate, "resolve_extraction_inputs", _resolve)
+    monkeypatch.setattr(integrate, "run_extraction_pipeline", _run)
+    assert (
+        integrate.extract_workbook(
+            path,
+            mode="light",
+            cell_value_mode="typed",
+            include_cell_formats=True,
+        )
+        is expected
+    )
+    assert captured["cell_value_mode"] == "typed"
+    assert captured["include_cell_formats"] is True

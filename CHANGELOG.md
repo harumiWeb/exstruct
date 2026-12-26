@@ -4,6 +4,15 @@ All notable changes to this project are documented in this file. This changelog 
 
 ## [Unreleased]
 
+### Added
+
+- Added the opt-in `cell_value_mode="typed"` extraction contract across the
+  Python API, CLI, and MCP. It preserves stored text, number and boolean types,
+  and reports sparse metadata for Excel errors, uncached formulas, and date
+  serials while keeping legacy normalization as the default.
+- Added optional cell number-format metadata through
+  `include_cell_formats=True`.
+
 ## [0.9.1] - 2026-11-16
 
 ### Security

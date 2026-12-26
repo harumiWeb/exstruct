@@ -10,6 +10,7 @@ import pytest
 
 from exstruct.errors import MissingDependencyError
 from exstruct.models import (
+    CellMetadata,
     CellRow,
     Chart,
     MergedCells,
@@ -53,6 +54,39 @@ def test_workbook_to_json_pretty() -> None:
     text = wb.to_json(pretty=True)
     assert '"book_name": "sample.xlsx"' in text
     assert '\n  "' in text  # pretty indent applied
+
+
+def test_typed_cell_values_survive_model_serializers() -> None:
+    row = CellRow(
+        r=1,
+        c={"0": "00123", "1": 123, "2": False, "3": ""},
+        cell_metadata={
+            "0": CellMetadata(kind="text"),
+            "3": CellMetadata(kind="text"),
+        },
+    )
+    workbook = WorkbookData(
+        book_name="typed.xlsx", sheets={"Sheet1": SheetData(rows=[row])}
+    )
+
+    payload = json.loads(workbook.to_json())
+    cells = payload["sheets"]["Sheet1"]["rows"][0]["c"]
+    assert cells == {"0": "00123", "1": 123, "2": False, "3": ""}
+    assert type(cells["0"]) is str
+    assert type(cells["1"]) is int
+    assert type(cells["2"]) is bool
+
+    if HAS_PYYAML:
+        import yaml
+
+        yaml_payload = yaml.safe_load(workbook.to_yaml())
+        assert yaml_payload["sheets"]["Sheet1"]["rows"][0]["c"] == cells
+
+    if HAS_TOON:
+        import toon
+
+        toon_payload = toon.decode(workbook.to_toon())
+        assert toon_payload["sheets"]["Sheet1"]["rows"][0]["c"] == cells
 
 
 def test_sheet_to_json_compact() -> None:

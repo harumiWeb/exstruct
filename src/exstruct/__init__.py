@@ -29,6 +29,7 @@ if TYPE_CHECKING:
     )
     from .io import serialize_workbook
     from .models import (
+        CellMetadata,
         CellRow,
         Chart,
         ChartSeries,
@@ -63,6 +64,8 @@ __all__ = [
     "PrintAreaError",
     "process_excel",
     "ExtractionMode",
+    "CellValueMode",
+    "CellMetadata",
     "CellRow",
     "Shape",
     "ChartSeries",
@@ -90,6 +93,7 @@ __all__ = [
 
 
 ExtractionMode = Literal["light", "libreoffice", "standard", "verbose"]
+CellValueMode = Literal["legacy", "typed"]
 
 LazyExportLoader = Callable[[], object]
 
@@ -154,6 +158,7 @@ _LAZY_EXPORTS: dict[str, LazyExportLoader] = {
     "StructOptions": lambda: _load_engine_attr("StructOptions"),
     "WorkbookData": lambda: _load_model_attr("WorkbookData"),
     "CellRow": lambda: _load_model_attr("CellRow"),
+    "CellMetadata": lambda: _load_model_attr("CellMetadata"),
     "Chart": lambda: _load_model_attr("Chart"),
     "ChartSeries": lambda: _load_model_attr("ChartSeries"),
     "Shape": lambda: _load_model_attr("Shape"),
@@ -197,7 +202,12 @@ def __dir__() -> list[str]:
 
 
 def extract(
-    file_path: str | Path, mode: ExtractionMode = "standard", *, alpha_col: bool = False
+    file_path: str | Path,
+    mode: ExtractionMode = "standard",
+    *,
+    alpha_col: bool = False,
+    cell_value_mode: CellValueMode = "legacy",
+    include_cell_formats: bool = False,
 ) -> WorkbookData:
     """
     Extracts an Excel workbook into a WorkbookData structure.
@@ -206,6 +216,8 @@ def extract(
         file_path (str | Path): Path to the workbook file (.xlsx, .xlsm, .xls).
         mode (ExtractionMode): Extraction detail level. "light" is the pure-Python OOXML baseline for `.xlsx/.xlsm`, returning cells, table detection, print areas, and best-effort shapes/connectors/charts without COM. "libreoffice" adds optional LibreOffice enrichment on top of the same non-COM baseline. "standard" includes texted shapes, arrows, charts (COM if available) and print areas. "verbose" also includes shape/chart sizes, cell link map, colors map, and formulas map.
         alpha_col: When True, convert CellRow column keys to Excel-style ABC names (A, B, ..., Z, AA, ...) instead of 0-based numeric strings.
+        cell_value_mode: "legacy" keeps existing value normalization; "typed" preserves stored cell values and sparse type metadata.
+        include_cell_formats: Include number formats for stored cells. Requires cell_value_mode="typed".
 
     Returns:
         WorkbookData: Parsed workbook representation containing sheets, rows, shapes, charts, and print areas.
@@ -215,6 +227,11 @@ def extract(
     include_links = True if mode == "verbose" else False
     include_colors_map = True if mode == "verbose" else None
     include_formulas_map = True if mode == "verbose" else None
+    if cell_value_mode not in {"legacy", "typed"}:
+        raise ValueError(f"Unsupported cell value mode: {cell_value_mode}")
+    if include_cell_formats and cell_value_mode != "typed":
+        raise ValueError("include_cell_formats requires cell_value_mode='typed'")
+
     engine = ExStructEngine(
         options=StructOptions(
             mode=mode,
@@ -222,6 +239,8 @@ def extract(
             include_colors_map=include_colors_map,
             include_formulas_map=include_formulas_map,
             alpha_col=alpha_col,
+            cell_value_mode=cell_value_mode,
+            include_cell_formats=include_cell_formats,
         )
     )
     return engine.extract(file_path, mode=mode)
@@ -474,6 +493,8 @@ def process_excel(
     *,
     alpha_col: bool = False,
     include_backend_metadata: bool = False,
+    cell_value_mode: CellValueMode = "legacy",
+    include_cell_formats: bool = False,
 ) -> None:
     """
     Convenience wrapper: extract -> serialize (file or stdout) -> optional PDF/PNG.
@@ -499,6 +520,8 @@ def process_excel(
             ABC names (A, B, ...) instead of 0-based numeric strings.
         include_backend_metadata: When True, include shape/chart backend metadata
             fields (`provenance`, `approximation_level`, `confidence`) in output.
+        cell_value_mode: "legacy" keeps existing value normalization; "typed" preserves stored cell values and sparse type metadata.
+        include_cell_formats: Include number formats for stored cells. Requires cell_value_mode="typed".
 
     Raises:
         ConfigError: If `mode="libreoffice"` is combined with PDF/PNG rendering or
@@ -527,8 +550,18 @@ def process_excel(
         StructOptions,
     )
 
+    if cell_value_mode not in {"legacy", "typed"}:
+        raise ValueError(f"Unsupported cell value mode: {cell_value_mode}")
+    if include_cell_formats and cell_value_mode != "typed":
+        raise ValueError("include_cell_formats requires cell_value_mode='typed'")
+
     engine = ExStructEngine(
-        options=StructOptions(mode=mode, alpha_col=alpha_col),
+        options=StructOptions(
+            mode=mode,
+            alpha_col=alpha_col,
+            cell_value_mode=cell_value_mode,
+            include_cell_formats=include_cell_formats,
+        ),
         output=OutputOptions(
             format=FormatOptions(fmt=out_fmt, pretty=pretty, indent=indent),
             filters=FilterOptions(
