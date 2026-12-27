@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 from datetime import UTC, datetime
 import hashlib
+from importlib.metadata import version
 from io import BytesIO
 import json
 import os
@@ -307,7 +308,7 @@ def run_benchmark(
         "environment": {
             "python": sys.version,
             "platform": platform.platform(),
-            "exstruct_version": "0.9.1",
+            "exstruct_version": version("exstruct"),
             "SKIP_COM_TESTS": os.environ.get("SKIP_COM_TESTS"),
         },
         "measurement_contract": {
