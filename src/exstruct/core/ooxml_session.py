@@ -31,6 +31,7 @@ from .ooxml_scalars import (
     range_boundaries,
     translate_formula,
 )
+from .typed_cells import CellScalar, cell_metadata, validate_cell_value_options
 
 if TYPE_CHECKING:
     from .ooxml_drawing import SheetDrawingData
@@ -92,6 +93,9 @@ class _SheetData:
     links: list[tuple[str, str]] = field(default_factory=list)
     table_ids: list[str] = field(default_factory=list)
     styles: dict[tuple[int, int], int] = field(default_factory=dict)
+    typed_values: (
+        dict[tuple[int, int], tuple[CellScalar | None, dict[str, str]] | None] | None
+    ) = None
     has_row_styles: bool = False
     has_column_styles: bool = False
     covered_followers: set[tuple[int, int]] | None = None
@@ -692,8 +696,9 @@ class OoxmlExtractionSession:
     def _read_sheet(self, sheet: OoxmlSheet) -> _SheetData:
         """Stream worksheet artifacts, publishing the cache only after success."""
         self._ensure_open()
-        if sheet.name in self._sheet_cache:
-            return self._sheet_cache[sheet.name]
+        cached = self._sheet_cache.get(sheet.name)
+        if cached is not None:
+            return cached
         data = _SheetData()
         rels = self.relationships(sheet.part_path)
         stack: list[ElementTree.Element] = []
@@ -727,7 +732,13 @@ class OoxmlExtractionSession:
                         node.set("r", f"{get_column_letter(column_number)}{row_number}")
                         position = (row_number, column_number)
                 if tag in {"c", "mergeCell", "hyperlink", "tablePart"}:
-                    self._sheet_element(tag, node, data, rels, position=position)
+                    self._sheet_element(
+                        tag,
+                        node,
+                        data,
+                        rels,
+                        position=position,
+                    )
                 if tag in {"c", "row", "mergeCell", "hyperlink", "tablePart"}:
                     stack[-2].remove(node)
                 stack.pop()
@@ -778,18 +789,306 @@ class OoxmlExtractionSession:
         """Filter workbook-order metadata to worksheet relationships."""
         return [sheet for sheet in self.sheets() if sheet.kind == "worksheet"]
 
-    def extract_cells(self, *, include_links: bool = False) -> dict[str, list[CellRow]]:
-        """Read cached values with the current CellRow normalization contract."""
+    def extract_cells(
+        self,
+        *,
+        include_links: bool = False,
+        cell_value_mode: str = "legacy",
+        include_cell_formats: bool = False,
+    ) -> dict[str, list[CellRow]]:
+        """Read cells in legacy or source-aware typed mode."""
+        cell_value_mode = validate_cell_value_options(
+            cell_value_mode, include_cell_formats
+        )
         return {
             sheet.name: self._cell_rows(
-                self._read_sheet(sheet), include_links=include_links
+                self._read_typed_sheet(sheet)
+                if cell_value_mode == "typed"
+                else self._read_sheet(sheet),
+                include_links=include_links,
+                cell_value_mode=cell_value_mode,
+                include_cell_formats=include_cell_formats,
             )
             for sheet in self._worksheets()
         }
 
-    def _cell_rows(self, data: _SheetData, *, include_links: bool) -> list[CellRow]:
+    def _typed_cell_value(
+        self, node: ElementTree.Element, *, style_override: int | None = None
+    ) -> tuple[CellScalar | None, dict[str, str]] | None:
+        """Decode stored value and metadata before date/value coercion."""
+        kind = node.get("t", "n")
+        value_node = node.find(f"{_XML_PREFIX}v")
+        text = value_node.text if value_node is not None else None
+        formula = node.find(f"{_XML_PREFIX}f") is not None
+
+        if formula and (value_node is None or (text in (None, "") and kind != "str")):
+            return None, cell_metadata("formula", cache_status="missing")
+        if kind == "inlineStr":
+            return self._typed_inline_string(node)
+        if kind == "e":
+            return None, cell_metadata("error", error=text or "")
+        if value_node is None:
+            if formula:
+                return None, cell_metadata("formula", cache_status="missing")
+            return None
+        if kind == "b":
+            return self._typed_boolean(text, formula)
+        if kind == "d":
+            return self._typed_iso_date(text, formula)
+        if kind in {"s", "str"}:
+            return self._typed_string(kind, text)
+        if kind != "n":
+            return self._typed_string("str", text)
+        return self._typed_numeric_cell(node, text, formula, style_override)
+
+    def _typed_inline_string(
+        self, node: ElementTree.Element
+    ) -> tuple[str, dict[str, str]] | None:
+        inline = node.find(f"{_XML_PREFIX}is")
+        if inline is None:
+            # An inlineStr cell itself is explicit text evidence; openpyxl may
+            # serialize an assigned empty string without an <is> child.
+            value = ""
+        else:
+            value = _string_text(inline)
+        return value, cell_metadata("text") if value == "" else {}
+
+    def _typed_string(
+        self, kind: str, text: str | None
+    ) -> tuple[str, dict[str, str]] | None:
+        if kind == "s":
+            if text in (None, ""):
+                return None
+            index = int(text)
+            if index < 0:
+                raise ValueError("Negative OOXML shared-string index")
+            value = self._shared_strings()[index]
+        else:
+            value = text or ""
+        return value, cell_metadata("text") if value == "" else {}
+
+    @staticmethod
+    def _typed_boolean(
+        text: str | None, formula: bool
+    ) -> tuple[bool, dict[str, str]] | tuple[None, dict[str, str]] | None:
+        if text in (None, ""):
+            return (
+                (None, cell_metadata("formula", cache_status="missing"))
+                if formula
+                else None
+            )
+        return bool(int(text)), {}
+
+    @staticmethod
+    def _typed_iso_date(
+        text: str | None, formula: bool
+    ) -> tuple[str, dict[str, str]] | tuple[None, dict[str, str]] | None:
+        if text is None:
+            return (
+                (None, cell_metadata("formula", cache_status="missing"))
+                if formula
+                else None
+            )
+        return text, cell_metadata("iso_date")
+
+    def _typed_numeric_cell(
+        self,
+        node: ElementTree.Element,
+        text: str | None,
+        formula: bool,
+        style_override: int | None,
+    ) -> tuple[int | float, dict[str, str]] | tuple[None, dict[str, str]] | None:
+        if text in (None, ""):
+            return (
+                (None, cell_metadata("formula", cache_status="missing"))
+                if formula
+                else None
+            )
+        value: int | float = (
+            float(text) if "." in text or "e" in text or "E" in text else int(text)
+        )
+        style = (
+            style_override if style_override is not None else int(node.get("s", "0"))
+        )
+        formats = self._number_formats()
+        number_format = formats[style] if 0 <= style < len(formats) else "General"
+        if style in self._date_styles:
+            return value, cell_metadata(
+                "date_serial",
+                number_format=number_format,
+                date_system="1904" if self._epoch == MAC_EPOCH else "1900",
+            )
+        return value, {}
+
+    def _typed_cell_output(
+        self,
+        data: _SheetData,
+        row: int,
+        col: int,
+        raw: tuple[CellScalar | None, dict[str, str]] | None,
+        *,
+        include_cell_formats: bool,
+    ) -> tuple[CellScalar | None, dict[str, str]] | None:
+        """Add requested format metadata to one source-aware cell result."""
+        if raw is None:
+            return None
+        value, metadata = raw
+        if not include_cell_formats:
+            return value, metadata
+        if value is None and metadata.get("kind") != "error":
+            return value, metadata
+        style = data.styles.get((row, col), 0)
+        formats = self._number_formats()
+        number_format = formats[style] if 0 <= style < len(formats) else "General"
+        inferred_kind = (
+            "boolean"
+            if isinstance(value, bool)
+            else "text"
+            if isinstance(value, str)
+            else "number"
+        )
+        return value, {
+            **metadata,
+            "kind": metadata.get("kind", inferred_kind),
+            "number_format": number_format,
+        }
+
+    def _read_typed_sheet(self, sheet: OoxmlSheet) -> _SheetData:
+        """Read only cell, merge and hyperlink parts for typed fallback paths."""
+        self._ensure_open()
+        data = _SheetData(typed_values={})
+        rels = self.relationships(sheet.part_path)
+        row_number = 0
+        column_number = 0
+        row_style: int | None = None
+        column_styles: list[tuple[int, int, int]] = []
+        stack: list[ElementTree.Element] = []
+        with self.archive().open(sheet.part_path) as stream:
+            for event, node in ElementTree.iterparse(stream, events=("start", "end")):
+                if event == "start":
+                    stack.append(node)
+                    if node.tag == f"{{{_MAIN}}}row":
+                        row_number = int(node.get("r", str(row_number + 1)))
+                        column_number = 0
+                        row_style = self._typed_row_style(node)
+                    elif node.tag == f"{{{_MAIN}}}col":
+                        column_style = self._typed_column_style(node)
+                        if column_style is not None:
+                            column_styles.append(column_style)
+                    continue
+                tag = node.tag.removeprefix(_XML_PREFIX)
+                if tag == "c":
+                    coordinate = node.get("r")
+                    if coordinate:
+                        position = coordinate_to_tuple(coordinate)
+                        _, column_number = position
+                    else:
+                        column_number += 1
+                        position = (row_number, column_number)
+                    self._record_typed_cell(
+                        data,
+                        node,
+                        position,
+                        row_style=row_style,
+                        column_styles=column_styles,
+                    )
+                elif tag == "mergeCell":
+                    data.merged.append(node.attrib["ref"])
+                elif tag == "hyperlink":
+                    rel = rels.get(node.get(f"{{{_REL}}}id", ""))
+                    if (
+                        rel is not None
+                        and rel.external
+                        and rel.relationship_type == f"{_REL}/hyperlink"
+                    ):
+                        data.links.append((node.attrib["ref"], rel.target))
+                if tag in {"c", "row", "mergeCell", "hyperlink"}:
+                    stack[-2].remove(node)
+                stack.pop()
+        return data
+
+    @staticmethod
+    def _typed_row_style(node: ElementTree.Element) -> int | None:
+        """Return a row style only when OOXML marks it as applied."""
+        if node.get("s") is None or node.get("customFormat", "0") not in {
+            "1",
+            "true",
+        }:
+            return None
+        return int(node.get("s", "0"))
+
+    @staticmethod
+    def _typed_column_style(
+        node: ElementTree.Element,
+    ) -> tuple[int, int, int] | None:
+        """Return one sparse column style range without expanding its cells."""
+        if node.get("style") is None:
+            return None
+        first = int(node.get("min", "1"))
+        last = int(node.get("max", str(first)))
+        return first, last, int(node.get("style", "0"))
+
+    def _record_typed_cell(
+        self,
+        data: _SheetData,
+        node: ElementTree.Element,
+        position: tuple[int, int],
+        *,
+        row_style: int | None,
+        column_styles: list[tuple[int, int, int]],
+    ) -> None:
+        """Store one typed cell and its effective cell/row/column style."""
+        data.values[position] = None
+        explicit_style = node.get("s")
+        style = int(explicit_style) if explicit_style is not None else row_style
+        if style is None:
+            style = next(
+                (
+                    col_style
+                    for first, last, col_style in column_styles
+                    if first <= position[1] <= last
+                ),
+                0,
+            )
+        data.styles[position] = style
+        typed_values = data.typed_values
+        if typed_values is None:
+            raise RuntimeError("Typed OOXML cell source values were not initialized")
+        typed_values[position] = self._typed_cell_value(node, style_override=style)
+        formula = node.find(f"{_XML_PREFIX}f")
+        if formula is not None:
+            data.formulas.append(
+                _Formula(
+                    f"{get_column_letter(position[1])}{position[0]}",
+                    formula.text,
+                    formula.get("t", "normal"),
+                    formula.get("si"),
+                )
+            )
+
+    def _cell_rows(
+        self,
+        data: _SheetData,
+        *,
+        include_links: bool,
+        cell_value_mode: str = "legacy",
+        include_cell_formats: bool = False,
+    ) -> list[CellRow]:
         """Normalize sparse values and restrict links to emitted rows in range."""
-        rows: dict[int, dict[str, int | float | str]] = {}
+        if cell_value_mode == "typed":
+            if data.typed_values is None:
+                raise ValueError("Typed OOXML cell source values were not collected")
+            return self._typed_cell_rows(
+                data,
+                include_links=include_links,
+                include_cell_formats=include_cell_formats,
+            )
+        return self._legacy_cell_rows(data, include_links=include_links)
+
+    def _legacy_cell_rows(
+        self, data: _SheetData, *, include_links: bool
+    ) -> list[CellRow]:
+        rows: dict[int, dict[str, CellScalar]] = {}
         covered = _covered_followers(data)
         for (row, col), raw in sorted(data.values.items()):
             if (row, col) in covered:
@@ -797,9 +1096,56 @@ class OoxmlExtractionSession:
             value = _normalize_cell_value(raw)
             if value is not None:
                 rows.setdefault(row, {})[str(col - 1)] = value
+        return self._rows_with_links(data, rows, {}, include_links=include_links)
+
+    def _typed_cell_rows(
+        self,
+        data: _SheetData,
+        *,
+        include_links: bool,
+        include_cell_formats: bool,
+    ) -> list[CellRow]:
+        rows: dict[int, dict[str, CellScalar]] = {}
+        metadata_by_row: dict[int, dict[str, dict[str, str]]] = {}
+        covered = _covered_followers(data)
+        typed_values = data.typed_values
+        if typed_values is None:
+            raise RuntimeError("Typed OOXML cell source values were not initialized")
+        for (row, col), raw in sorted(typed_values.items()):
+            if (row, col) in covered:
+                continue
+            key = str(col - 1)
+            typed = self._typed_cell_output(
+                data,
+                row,
+                col,
+                raw,
+                include_cell_formats=include_cell_formats,
+            )
+            if typed is None:
+                continue
+            value, metadata = typed
+            if value is not None:
+                rows.setdefault(row, {})[key] = value
+            if metadata:
+                metadata_by_row.setdefault(row, {})[key] = metadata
+        for row in metadata_by_row:
+            rows.setdefault(row, {})
+        return self._rows_with_links(
+            data, rows, metadata_by_row, include_links=include_links
+        )
+
+    @staticmethod
+    def _rows_with_links(
+        data: _SheetData,
+        rows: dict[int, dict[str, CellScalar]],
+        metadata_by_row: dict[int, dict[str, dict[str, str]]],
+        *,
+        include_links: bool,
+    ) -> list[CellRow]:
         links: dict[int, dict[str, str]] = {}
         if include_links:
-            row_keys = list(rows)
+            row_keys = sorted(rows)
             for ref, target in data.links:
                 c1, r1, c2, r2 = _bounds(ref)
                 start = bisect_left(row_keys, r1)
@@ -809,8 +1155,13 @@ class OoxmlExtractionSession:
                         {str(col - 1): target for col in range(c1, c2 + 1)}
                     )
         return [
-            CellRow(r=row, c=values, links=links.get(row))
-            for row, values in rows.items()
+            CellRow(
+                r=row,
+                c=rows[row],
+                links=links.get(row),
+                cell_metadata=metadata_by_row.get(row) or None,
+            )
+            for row in sorted(rows)
         ]
 
     def extract_formulas_map(self) -> WorkbookFormulasMap:

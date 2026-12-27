@@ -52,3 +52,4 @@ ADRs record what was decided, under which constraints, and which trade-offs were
 | `ADR-0015` | Hybrid Rendered Color Extraction | `proposed` | `performance` |
 | `ADR-0016` | Use LibreOffice Script Provider on macOS | `proposed` | `backend` |
 | `ADR-0017` | Typed Date and Duration Patch Values | `proposed` | `editing` |
+| `ADR-0018` | Opt-in Typed Cell-Value Extraction | `proposed` | `extraction` |

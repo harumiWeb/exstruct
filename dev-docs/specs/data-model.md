@@ -1,6 +1,6 @@
 # ExStruct Data Model Specification
 
-**Version**: 0.16
+**Version**: 0.18
 **Status**: Canonical
 
 This document is the single canonical source for all models returned by ExStruct.
@@ -72,10 +72,38 @@ Notes:
 ```jsonc
 CellRow {
   r: int                                  // row number (1-based)
-  c: { [colIndex: str]: str | int | float } // non-empty cells only; keys are column index strings
+  c: { [colIndex: str]: str | int | float | bool } // stored values; keys are column index strings
+  cell_metadata: { [colIndex: str]: CellMetadata } | null // typed extraction only
   links: { [colIndex: str]: url } | null    // only when hyperlink support is enabled
 }
+
+CellMetadata {
+  kind: "text" | "number" | "boolean" | "date_serial" | "iso_date" | "error" | "formula"
+  error: str | null
+  cache_status: "missing" | null
+  number_format: str | null
+  date_system: "1900" | "1904" | null
+}
 ```
+
+`cell_metadata` is sparse. Its column keys use the same coordinate convention as
+`CellRow.c`; metadata for an error or a formula without a cached value may have no
+matching `c` value. Such rows remain present even when `c` has no entries. In
+typed mode, a stored empty string is kept in `c` and gets `kind="text"` metadata
+so serializers do not drop it. Rows are returned in ascending row order,
+including rows retained only for metadata. Legacy extraction omits
+`cell_metadata` and keeps its historical cell normalization.
+
+Numeric date, time, and elapsed-duration cells keep their raw Excel serial in
+`c`; `date_system` and `number_format` make that value interpretable without
+claiming to reproduce Excel rendering. ISO date cells keep their stored string
+and use `kind="iso_date"`. Excel errors appear only in metadata, preserving the
+difference between a typed error and literal text such as `"#N/A"`. An OOXML
+formula without a stored cached value has `kind="formula"` and
+`cache_status="missing"`; ExStruct does not calculate the formula. xlrd does not
+expose enough BIFF formula-record evidence to guarantee this distinction for
+`.xls` files. With `include_cell_formats=True`, error metadata also includes the
+cell's number format.
 
 ---
 
@@ -261,6 +289,8 @@ Common:
 - 0.14: Added `MergedCell` / `SheetData.merged_cells`
 - 0.15: Changed `MergedCells` to schema + items format introducing a compressed representation
 - 0.16: Added `SheetData.formulas_map`
+- 0.17: Added typed cell values and sparse `CellRow.cell_metadata` for extraction fidelity.
+- 0.18: Clarified row ordering, OOXML-only missing formula-cache evidence, and format metadata for errors.
 
 ---
 

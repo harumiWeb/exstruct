@@ -1,0 +1,1089 @@
+{
+  "schema_version": 1,
+  "recorded_at": "2026-12-26T14:13:43.735495+00:00",
+  "source": {
+    "current_revision": "69ed56ce7ea40725a9341223e63c632545cbb9bf",
+    "current_dirty": true,
+    "current_src_sha256_before": "f868c16351b4baaccd62bbb51672d88d7f3e10c351f231c9ea4fded967d62b78",
+    "current_src_sha256_after": "f868c16351b4baaccd62bbb51672d88d7f3e10c351f231c9ea4fded967d62b78",
+    "source_stable_during_measurement": true,
+    "baseline": {
+      "ref": "69ed56c",
+      "revision": "69ed56ce7ea40725a9341223e63c632545cbb9bf",
+      "archive_sha256": "2afdf188729a03e383fab0404e9f674262f90e9e5c37225de41c78617c7cfbf0"
+    }
+  },
+  "environment": {
+    "python": "3.11.13 (main, Jul 23 2025, 00:29:09) [MSC v.1944 64 bit (AMD64)]",
+    "platform": "Windows-10-10.0.26300-SP0",
+    "exstruct_version": "0.9.1",
+    "SKIP_COM_TESTS": null
+  },
+  "measurement_contract": {
+    "mode": "light",
+    "cold_process_per_case": true,
+    "repeats_per_case": 3,
+    "includes_serialization": true,
+    "legacy_output_hash_must_match": true
+  },
+  "results": [
+    {
+      "input": {
+        "name": "small.xlsx",
+        "sha256": "e936689027ed6ba151c99ae74fe8d61d0f4e9cf802954008e18c622d2d8f6cee",
+        "size_bytes": 7221
+      },
+      "baseline_legacy": {
+        "mode": "light",
+        "requested_backend": "default light route (OOXML with existing fallback policy)",
+        "cell_value_mode": "legacy",
+        "include_cell_formats": false,
+        "import_ms": 37.23439999157563,
+        "first": {
+          "extract_ms": 803.7102999951458,
+          "serialize_ms": 21.473199987667613,
+          "total_ms": 825.1834999828134
+        },
+        "repeated": [
+          {
+            "extract_ms": 9.262599996873178,
+            "serialize_ms": 0.5379000067478046,
+            "total_ms": 9.800500003620982
+          },
+          {
+            "extract_ms": 8.039599997573532,
+            "serialize_ms": 0.5652000108966604,
+            "total_ms": 8.604800008470193
+          },
+          {
+            "extract_ms": 7.324399994104169,
+            "serialize_ms": 0.5912000051466748,
+            "total_ms": 7.915599999250844
+          }
+        ],
+        "repeated_median": {
+          "extract_ms": 8.039599997573532,
+          "serialize_ms": 0.5652000108966604,
+          "total_ms": 8.604800008470193
+        },
+        "peak_rss_bytes": 47222784,
+        "output_bytes": 2305,
+        "output_sha256": "ce4d694ba4a42d05d55e33d6811e145f9e5a2d68512bd50b9c6140d064b5d1b4",
+        "loaded_modules": [
+          "numpy"
+        ],
+        "worker_process_ms": 1156.2634000001708,
+        "source": "archived baseline src"
+      },
+      "current_legacy": {
+        "mode": "light",
+        "requested_backend": "default light route (OOXML with existing fallback policy)",
+        "cell_value_mode": "legacy",
+        "include_cell_formats": false,
+        "import_ms": 15.125699996133335,
+        "first": {
+          "extract_ms": 527.8975999972317,
+          "serialize_ms": 5.815800002892502,
+          "total_ms": 533.7134000001242
+        },
+        "repeated": [
+          {
+            "extract_ms": 11.284800013527274,
+            "serialize_ms": 0.5571999936364591,
+            "total_ms": 11.842000007163733
+          },
+          {
+            "extract_ms": 10.621900000842288,
+            "serialize_ms": 0.5907000013394281,
+            "total_ms": 11.212600002181716
+          },
+          {
+            "extract_ms": 9.715299995150417,
+            "serialize_ms": 0.7650999905308709,
+            "total_ms": 10.480399985681288
+          }
+        ],
+        "repeated_median": {
+          "extract_ms": 10.621900000842288,
+          "serialize_ms": 0.5907000013394281,
+          "total_ms": 11.212600002181716
+        },
+        "peak_rss_bytes": 45223936,
+        "output_bytes": 2305,
+        "output_sha256": "ce4d694ba4a42d05d55e33d6811e145f9e5a2d68512bd50b9c6140d064b5d1b4",
+        "loaded_modules": [
+          "numpy"
+        ],
+        "worker_process_ms": 843.1245999963721,
+        "source": "current worktree src"
+      },
+      "current_typed": {
+        "mode": "light",
+        "requested_backend": "default light route (OOXML with existing fallback policy)",
+        "cell_value_mode": "typed",
+        "include_cell_formats": false,
+        "import_ms": 17.190700003993697,
+        "first": {
+          "extract_ms": 577.9290000064066,
+          "serialize_ms": 5.58709999313578,
+          "total_ms": 583.5160999995423
+        },
+        "repeated": [
+          {
+            "extract_ms": 11.602800004766323,
+            "serialize_ms": 0.5804999964311719,
+            "total_ms": 12.183300001197495
+          },
+          {
+            "extract_ms": 9.452500002225861,
+            "serialize_ms": 0.5109000048832968,
+            "total_ms": 9.963400007109158
+          },
+          {
+            "extract_ms": 9.611400004359894,
+            "serialize_ms": 0.5157999985385686,
+            "total_ms": 10.127200002898462
+          }
+        ],
+        "repeated_median": {
+          "extract_ms": 9.611400004359894,
+          "serialize_ms": 0.5157999985385686,
+          "total_ms": 10.127200002898462
+        },
+        "peak_rss_bytes": 45211648,
+        "output_bytes": 2377,
+        "output_sha256": "e0f6a2682813779c71db977deb951b51bc9c03b71528073b606938155789e66d",
+        "loaded_modules": [
+          "numpy"
+        ],
+        "worker_process_ms": 888.2923000055598,
+        "source": "current worktree src"
+      },
+      "current_typed_formats": {
+        "mode": "light",
+        "requested_backend": "default light route (OOXML with existing fallback policy)",
+        "cell_value_mode": "typed",
+        "include_cell_formats": true,
+        "import_ms": 14.702200001920573,
+        "first": {
+          "extract_ms": 714.0801999921678,
+          "serialize_ms": 9.580600002664141,
+          "total_ms": 723.6607999948319
+        },
+        "repeated": [
+          {
+            "extract_ms": 13.77009999123402,
+            "serialize_ms": 2.6612000074237585,
+            "total_ms": 16.431299998657778
+          },
+          {
+            "extract_ms": 14.28479999594856,
+            "serialize_ms": 1.9580000080168247,
+            "total_ms": 16.242800003965385
+          },
+          {
+            "extract_ms": 22.338099995977245,
+            "serialize_ms": 5.671400009305216,
+            "total_ms": 28.00950000528246
+          }
+        ],
+        "repeated_median": {
+          "extract_ms": 14.28479999594856,
+          "serialize_ms": 2.6612000074237585,
+          "total_ms": 16.431299998657778
+        },
+        "peak_rss_bytes": 45436928,
+        "output_bytes": 11096,
+        "output_sha256": "1b08a0463a83aae08ba9b4d55913d518f651ccb1d2ad44d5b364ac5e2e8963c3",
+        "loaded_modules": [
+          "numpy"
+        ],
+        "worker_process_ms": 1094.8382999922615,
+        "source": "current worktree src"
+      }
+    },
+    {
+      "input": {
+        "name": "large.xlsx",
+        "sha256": "72ff66fa3abde812e9ae3261530b1dd5b88c4dfd5173715b383d896b990f1b97",
+        "size_bytes": 185797
+      },
+      "baseline_legacy": {
+        "mode": "light",
+        "requested_backend": "default light route (OOXML with existing fallback policy)",
+        "cell_value_mode": "legacy",
+        "include_cell_formats": false,
+        "import_ms": 22.99580001272261,
+        "first": {
+          "extract_ms": 5570.207800003118,
+          "serialize_ms": 367.0423000003211,
+          "total_ms": 5937.250100003439
+        },
+        "repeated": [
+          {
+            "extract_ms": 2546.4060000085738,
+            "serialize_ms": 160.40769999381155,
+            "total_ms": 2706.8137000023853
+          },
+          {
+            "extract_ms": 1488.0514999968,
+            "serialize_ms": 170.41719998815097,
+            "total_ms": 1658.468699984951
+          },
+          {
+            "extract_ms": 933.6579000082565,
+            "serialize_ms": 126.99309999879915,
+            "total_ms": 1060.6510000070557
+          }
+        ],
+        "repeated_median": {
+          "extract_ms": 1488.0514999968,
+          "serialize_ms": 160.40769999381155,
+          "total_ms": 1658.468699984951
+        },
+        "peak_rss_bytes": 80060416,
+        "output_bytes": 788238,
+        "output_sha256": "62de4a14fcba921db15a1715a2215d1bd88310ff520daeef4a2b0d91c555362c",
+        "loaded_modules": [
+          "numpy"
+        ],
+        "worker_process_ms": 11715.620999995735,
+        "source": "archived baseline src"
+      },
+      "current_legacy": {
+        "mode": "light",
+        "requested_backend": "default light route (OOXML with existing fallback policy)",
+        "cell_value_mode": "legacy",
+        "include_cell_formats": false,
+        "import_ms": 17.675800001597963,
+        "first": {
+          "extract_ms": 1539.1674999991665,
+          "serialize_ms": 153.22100000048522,
+          "total_ms": 1692.3884999996517
+        },
+        "repeated": [
+          {
+            "extract_ms": 990.1530999923125,
+            "serialize_ms": 263.3046999981161,
+            "total_ms": 1253.4577999904286
+          },
+          {
+            "extract_ms": 3723.573800001759,
+            "serialize_ms": 260.790200001793,
+            "total_ms": 3984.364000003552
+          },
+          {
+            "extract_ms": 1453.33189998928,
+            "serialize_ms": 145.3652000054717,
+            "total_ms": 1598.6970999947516
+          }
+        ],
+        "repeated_median": {
+          "extract_ms": 1453.33189998928,
+          "serialize_ms": 260.790200001793,
+          "total_ms": 1598.6970999947516
+        },
+        "peak_rss_bytes": 79925248,
+        "output_bytes": 788238,
+        "output_sha256": "62de4a14fcba921db15a1715a2215d1bd88310ff520daeef4a2b0d91c555362c",
+        "loaded_modules": [
+          "numpy"
+        ],
+        "worker_process_ms": 8805.634600008489,
+        "source": "current worktree src"
+      },
+      "current_typed": {
+        "mode": "light",
+        "requested_backend": "default light route (OOXML with existing fallback policy)",
+        "cell_value_mode": "typed",
+        "include_cell_formats": false,
+        "import_ms": 20.993199999793433,
+        "first": {
+          "extract_ms": 2591.6130999976303,
+          "serialize_ms": 151.46539999113884,
+          "total_ms": 2743.078499988769
+        },
+        "repeated": [
+          {
+            "extract_ms": 2239.1279000003124,
+            "serialize_ms": 461.61539999593515,
+            "total_ms": 2700.7432999962475
+          },
+          {
+            "extract_ms": 3001.388299991959,
+            "serialize_ms": 125.46450000081677,
+            "total_ms": 3126.8527999927755
+          },
+          {
+            "extract_ms": 1848.4079000045313,
+            "serialize_ms": 135.93170000240207,
+            "total_ms": 1984.3396000069333
+          }
+        ],
+        "repeated_median": {
+          "extract_ms": 2239.1279000003124,
+          "serialize_ms": 135.93170000240207,
+          "total_ms": 2700.7432999962475
+        },
+        "peak_rss_bytes": 89423872,
+        "output_bytes": 788238,
+        "output_sha256": "62de4a14fcba921db15a1715a2215d1bd88310ff520daeef4a2b0d91c555362c",
+        "loaded_modules": [
+          "numpy"
+        ],
+        "worker_process_ms": 10898.075599994627,
+        "source": "current worktree src"
+      },
+      "current_typed_formats": {
+        "mode": "light",
+        "requested_backend": "default light route (OOXML with existing fallback policy)",
+        "cell_value_mode": "typed",
+        "include_cell_formats": true,
+        "import_ms": 21.154200003365986,
+        "first": {
+          "extract_ms": 2843.6323999922024,
+          "serialize_ms": 508.7178999965545,
+          "total_ms": 3352.350299988757
+        },
+        "repeated": [
+          {
+            "extract_ms": 3288.6548999958904,
+            "serialize_ms": 518.457899990608,
+            "total_ms": 3807.1127999864984
+          },
+          {
+            "extract_ms": 2474.8819999949774,
+            "serialize_ms": 492.1808999934001,
+            "total_ms": 2967.0628999883775
+          },
+          {
+            "extract_ms": 2121.3679000065895,
+            "serialize_ms": 516.5883000008762,
+            "total_ms": 2637.9562000074657
+          }
+        ],
+        "repeated_median": {
+          "extract_ms": 2474.8819999949774,
+          "serialize_ms": 516.5883000008762,
+          "total_ms": 2967.0628999883775
+        },
+        "peak_rss_bytes": 165838848,
+        "output_bytes": 4046178,
+        "output_sha256": "be64246602198fba939b2251e96e6e1843a90e4f96d28687bea2fb6b89a45164",
+        "loaded_modules": [
+          "numpy"
+        ],
+        "worker_process_ms": 13096.827900008066,
+        "source": "current worktree src"
+      }
+    },
+    {
+      "input": {
+        "name": "sparse.xlsx",
+        "sha256": "39e56eda8a409f5a66df2b76b4c319e8582c5bf0440c251971ddf5c7f47c4f8e",
+        "size_bytes": 5417
+      },
+      "baseline_legacy": {
+        "mode": "light",
+        "requested_backend": "default light route (OOXML with existing fallback policy)",
+        "cell_value_mode": "legacy",
+        "include_cell_formats": false,
+        "import_ms": 16.56780000485014,
+        "first": {
+          "extract_ms": 553.6481000017375,
+          "serialize_ms": 5.0392999983159825,
+          "total_ms": 558.6874000000535
+        },
+        "repeated": [
+          {
+            "extract_ms": 24.343400000361726,
+            "serialize_ms": 0.40079999598674476,
+            "total_ms": 24.74419999634847
+          },
+          {
+            "extract_ms": 24.729099997784942,
+            "serialize_ms": 0.42609999945852906,
+            "total_ms": 25.15519999724347
+          },
+          {
+            "extract_ms": 24.418500004685484,
+            "serialize_ms": 0.3865000035148114,
+            "total_ms": 24.805000008200295
+          }
+        ],
+        "repeated_median": {
+          "extract_ms": 24.418500004685484,
+          "serialize_ms": 0.40079999598674476,
+          "total_ms": 24.805000008200295
+        },
+        "peak_rss_bytes": 44814336,
+        "output_bytes": 1846,
+        "output_sha256": "d581419f5c4c92d17f0680515c85cc175325852ebc16c495258619926e1a2d43",
+        "loaded_modules": [
+          "numpy"
+        ],
+        "worker_process_ms": 931.6338999924483,
+        "source": "archived baseline src"
+      },
+      "current_legacy": {
+        "mode": "light",
+        "requested_backend": "default light route (OOXML with existing fallback policy)",
+        "cell_value_mode": "legacy",
+        "include_cell_formats": false,
+        "import_ms": 13.686500009498559,
+        "first": {
+          "extract_ms": 592.8115999995498,
+          "serialize_ms": 5.251499998848885,
+          "total_ms": 598.0630999983987
+        },
+        "repeated": [
+          {
+            "extract_ms": 24.48999999614898,
+            "serialize_ms": 0.3954999992856756,
+            "total_ms": 24.885499995434657
+          },
+          {
+            "extract_ms": 25.045999995199963,
+            "serialize_ms": 0.4265000025043264,
+            "total_ms": 25.47249999770429
+          },
+          {
+            "extract_ms": 25.28290000918787,
+            "serialize_ms": 0.46830000064801425,
+            "total_ms": 25.751200009835884
+          }
+        ],
+        "repeated_median": {
+          "extract_ms": 25.045999995199963,
+          "serialize_ms": 0.4265000025043264,
+          "total_ms": 25.47249999770429
+        },
+        "peak_rss_bytes": 45105152,
+        "output_bytes": 1846,
+        "output_sha256": "d581419f5c4c92d17f0680515c85cc175325852ebc16c495258619926e1a2d43",
+        "loaded_modules": [
+          "numpy"
+        ],
+        "worker_process_ms": 938.7280999944778,
+        "source": "current worktree src"
+      },
+      "current_typed": {
+        "mode": "light",
+        "requested_backend": "default light route (OOXML with existing fallback policy)",
+        "cell_value_mode": "typed",
+        "include_cell_formats": false,
+        "import_ms": 14.643000002251938,
+        "first": {
+          "extract_ms": 957.5404999923194,
+          "serialize_ms": 9.442800001124851,
+          "total_ms": 966.9832999934442
+        },
+        "repeated": [
+          {
+            "extract_ms": 38.18720001436304,
+            "serialize_ms": 0.44889999844599515,
+            "total_ms": 38.63610001280904
+          },
+          {
+            "extract_ms": 59.66020000050776,
+            "serialize_ms": 2.8628000000026077,
+            "total_ms": 62.523000000510365
+          },
+          {
+            "extract_ms": 60.70420000469312,
+            "serialize_ms": 0.45399999362416565,
+            "total_ms": 61.158199998317286
+          }
+        ],
+        "repeated_median": {
+          "extract_ms": 59.66020000050776,
+          "serialize_ms": 0.45399999362416565,
+          "total_ms": 61.158199998317286
+        },
+        "peak_rss_bytes": 45219840,
+        "output_bytes": 1846,
+        "output_sha256": "d581419f5c4c92d17f0680515c85cc175325852ebc16c495258619926e1a2d43",
+        "loaded_modules": [
+          "numpy"
+        ],
+        "worker_process_ms": 1594.0321999951266,
+        "source": "current worktree src"
+      },
+      "current_typed_formats": {
+        "mode": "light",
+        "requested_backend": "default light route (OOXML with existing fallback policy)",
+        "cell_value_mode": "typed",
+        "include_cell_formats": true,
+        "import_ms": 55.48060000000987,
+        "first": {
+          "extract_ms": 1233.714300004067,
+          "serialize_ms": 9.647400001995265,
+          "total_ms": 1243.3617000060622
+        },
+        "repeated": [
+          {
+            "extract_ms": 38.94810000201687,
+            "serialize_ms": 2.0561000128509477,
+            "total_ms": 41.00420001486782
+          },
+          {
+            "extract_ms": 42.3402000014903,
+            "serialize_ms": 1.8500000005587935,
+            "total_ms": 44.190200002049096
+          },
+          {
+            "extract_ms": 33.36489999492187,
+            "serialize_ms": 1.8730000010691583,
+            "total_ms": 35.23789999599103
+          }
+        ],
+        "repeated_median": {
+          "extract_ms": 38.94810000201687,
+          "serialize_ms": 1.8730000010691583,
+          "total_ms": 41.00420001486782
+        },
+        "peak_rss_bytes": 45543424,
+        "output_bytes": 7335,
+        "output_sha256": "0debf460cea38bb72d87dad374b503f4c1a6eb58b13d98bd905fd6b3ef32dfa8",
+        "loaded_modules": [
+          "numpy"
+        ],
+        "worker_process_ms": 1916.3866000017151,
+        "source": "current worktree src"
+      }
+    },
+    {
+      "input": {
+        "name": "style-heavy.xlsx",
+        "sha256": "05a77cc146594f2db73cb3aa764ad2625fa798809fce82fbe42900b5cc49529e",
+        "size_bytes": 38626
+      },
+      "baseline_legacy": {
+        "mode": "light",
+        "requested_backend": "default light route (OOXML with existing fallback policy)",
+        "cell_value_mode": "legacy",
+        "include_cell_formats": false,
+        "import_ms": 35.27900000335649,
+        "first": {
+          "extract_ms": 779.1157000028761,
+          "serialize_ms": 37.51340000599157,
+          "total_ms": 816.6291000088677
+        },
+        "repeated": [
+          {
+            "extract_ms": 403.4055999945849,
+            "serialize_ms": 14.349700009915978,
+            "total_ms": 417.7553000045009
+          },
+          {
+            "extract_ms": 181.99660000391304,
+            "serialize_ms": 12.36849999986589,
+            "total_ms": 194.36510000377893
+          },
+          {
+            "extract_ms": 154.51629999733996,
+            "serialize_ms": 12.687200010986999,
+            "total_ms": 167.20350000832696
+          }
+        ],
+        "repeated_median": {
+          "extract_ms": 181.99660000391304,
+          "serialize_ms": 12.687200010986999,
+          "total_ms": 194.36510000377893
+        },
+        "peak_rss_bytes": 52174848,
+        "output_bytes": 73844,
+        "output_sha256": "d15601bca18dbc97a66883ec4f81fc3ea8ec113849a746abdf97cb7db4a943f3",
+        "loaded_modules": [
+          "numpy"
+        ],
+        "worker_process_ms": 1945.0724000053015,
+        "source": "archived baseline src"
+      },
+      "current_legacy": {
+        "mode": "light",
+        "requested_backend": "default light route (OOXML with existing fallback policy)",
+        "cell_value_mode": "legacy",
+        "include_cell_formats": false,
+        "import_ms": 16.082900008768775,
+        "first": {
+          "extract_ms": 744.3821000051685,
+          "serialize_ms": 17.61479998822324,
+          "total_ms": 761.9968999933917
+        },
+        "repeated": [
+          {
+            "extract_ms": 146.30330000363756,
+            "serialize_ms": 12.31950000510551,
+            "total_ms": 158.62280000874307
+          },
+          {
+            "extract_ms": 149.7254999994766,
+            "serialize_ms": 11.708300007740036,
+            "total_ms": 161.43380000721663
+          },
+          {
+            "extract_ms": 140.99980000173673,
+            "serialize_ms": 12.28100000298582,
+            "total_ms": 153.28080000472255
+          }
+        ],
+        "repeated_median": {
+          "extract_ms": 146.30330000363756,
+          "serialize_ms": 12.28100000298582,
+          "total_ms": 158.62280000874307
+        },
+        "peak_rss_bytes": 52408320,
+        "output_bytes": 73844,
+        "output_sha256": "d15601bca18dbc97a66883ec4f81fc3ea8ec113849a746abdf97cb7db4a943f3",
+        "loaded_modules": [
+          "numpy"
+        ],
+        "worker_process_ms": 1477.8055000060704,
+        "source": "current worktree src"
+      },
+      "current_typed": {
+        "mode": "light",
+        "requested_backend": "default light route (OOXML with existing fallback policy)",
+        "cell_value_mode": "typed",
+        "include_cell_formats": false,
+        "import_ms": 13.649699991219677,
+        "first": {
+          "extract_ms": 694.113900011871,
+          "serialize_ms": 16.46079999045469,
+          "total_ms": 710.5747000023257
+        },
+        "repeated": [
+          {
+            "extract_ms": 215.62160000030417,
+            "serialize_ms": 12.074100013705902,
+            "total_ms": 227.69570001401007
+          },
+          {
+            "extract_ms": 208.66099999693688,
+            "serialize_ms": 12.799400006770156,
+            "total_ms": 221.46040000370704
+          },
+          {
+            "extract_ms": 233.40430000098422,
+            "serialize_ms": 12.833600005251355,
+            "total_ms": 246.23790000623558
+          }
+        ],
+        "repeated_median": {
+          "extract_ms": 215.62160000030417,
+          "serialize_ms": 12.799400006770156,
+          "total_ms": 227.69570001401007
+        },
+        "peak_rss_bytes": 51834880,
+        "output_bytes": 73844,
+        "output_sha256": "d15601bca18dbc97a66883ec4f81fc3ea8ec113849a746abdf97cb7db4a943f3",
+        "loaded_modules": [
+          "numpy"
+        ],
+        "worker_process_ms": 1664.498400001321,
+        "source": "current worktree src"
+      },
+      "current_typed_formats": {
+        "mode": "light",
+        "requested_backend": "default light route (OOXML with existing fallback policy)",
+        "cell_value_mode": "typed",
+        "include_cell_formats": true,
+        "import_ms": 19.281999993836507,
+        "first": {
+          "extract_ms": 852.0300000091083,
+          "serialize_ms": 61.68479999178089,
+          "total_ms": 913.7148000008892
+        },
+        "repeated": [
+          {
+            "extract_ms": 299.6592999988934,
+            "serialize_ms": 116.14900000859052,
+            "total_ms": 415.8083000074839
+          },
+          {
+            "extract_ms": 304.0800000017043,
+            "serialize_ms": 57.792999999946915,
+            "total_ms": 361.87300000165123
+          },
+          {
+            "extract_ms": 275.67529999942053,
+            "serialize_ms": 50.094000005628914,
+            "total_ms": 325.76930000504944
+          }
+        ],
+        "repeated_median": {
+          "extract_ms": 299.6592999988934,
+          "serialize_ms": 57.792999999946915,
+          "total_ms": 361.87300000165123
+        },
+        "peak_rss_bytes": 59973632,
+        "output_bytes": 382564,
+        "output_sha256": "0fed3dfad202963c9eb0f9298dd60738769e3041067189e48912c768b7857ea4",
+        "loaded_modules": [
+          "numpy"
+        ],
+        "worker_process_ms": 2299.874800010002,
+        "source": "current worktree src"
+      }
+    },
+    {
+      "input": {
+        "name": "table-heavy.xlsx",
+        "sha256": "a319c15ab9b4987527beaa627ca336a679e9091f34427c08710199cfda776e5f",
+        "size_bytes": 38745
+      },
+      "baseline_legacy": {
+        "mode": "light",
+        "requested_backend": "default light route (OOXML with existing fallback policy)",
+        "cell_value_mode": "legacy",
+        "include_cell_formats": false,
+        "import_ms": 14.74650000454858,
+        "first": {
+          "extract_ms": 624.3852999905357,
+          "serialize_ms": 23.68399999977555,
+          "total_ms": 648.0692999903113
+        },
+        "repeated": [
+          {
+            "extract_ms": 97.4631999997655,
+            "serialize_ms": 15.201599991996773,
+            "total_ms": 112.66479999176227
+          },
+          {
+            "extract_ms": 99.44800000812393,
+            "serialize_ms": 15.582899999571964,
+            "total_ms": 115.03090000769589
+          },
+          {
+            "extract_ms": 108.28060000494588,
+            "serialize_ms": 16.179500002181157,
+            "total_ms": 124.46010000712704
+          }
+        ],
+        "repeated_median": {
+          "extract_ms": 99.44800000812393,
+          "serialize_ms": 15.582899999571964,
+          "total_ms": 115.03090000769589
+        },
+        "peak_rss_bytes": 49737728,
+        "output_bytes": 92326,
+        "output_sha256": "46649d4d0baeb567b1bf589ae5cd294688787938cb695f1c8802efd9d50282d7",
+        "loaded_modules": [
+          "numpy"
+        ],
+        "worker_process_ms": 1242.4962999939453,
+        "source": "archived baseline src"
+      },
+      "current_legacy": {
+        "mode": "light",
+        "requested_backend": "default light route (OOXML with existing fallback policy)",
+        "cell_value_mode": "legacy",
+        "include_cell_formats": false,
+        "import_ms": 13.913299990235828,
+        "first": {
+          "extract_ms": 753.9341000083368,
+          "serialize_ms": 24.267700006021187,
+          "total_ms": 778.201800014358
+        },
+        "repeated": [
+          {
+            "extract_ms": 103.32829999970272,
+            "serialize_ms": 18.71720000053756,
+            "total_ms": 122.04550000024028
+          },
+          {
+            "extract_ms": 107.14079999888781,
+            "serialize_ms": 16.345399999408983,
+            "total_ms": 123.4861999982968
+          },
+          {
+            "extract_ms": 124.47389999579173,
+            "serialize_ms": 17.045700005837716,
+            "total_ms": 141.51960000162944
+          }
+        ],
+        "repeated_median": {
+          "extract_ms": 107.14079999888781,
+          "serialize_ms": 17.045700005837716,
+          "total_ms": 123.4861999982968
+        },
+        "peak_rss_bytes": 50184192,
+        "output_bytes": 92326,
+        "output_sha256": "46649d4d0baeb567b1bf589ae5cd294688787938cb695f1c8802efd9d50282d7",
+        "loaded_modules": [
+          "numpy"
+        ],
+        "worker_process_ms": 1399.180799999158,
+        "source": "current worktree src"
+      },
+      "current_typed": {
+        "mode": "light",
+        "requested_backend": "default light route (OOXML with existing fallback policy)",
+        "cell_value_mode": "typed",
+        "include_cell_formats": false,
+        "import_ms": 20.544200000585988,
+        "first": {
+          "extract_ms": 688.4299999946961,
+          "serialize_ms": 22.202200008905493,
+          "total_ms": 710.6322000036016
+        },
+        "repeated": [
+          {
+            "extract_ms": 205.96359999035485,
+            "serialize_ms": 16.86219999101013,
+            "total_ms": 222.82579998136498
+          },
+          {
+            "extract_ms": 186.10310000076424,
+            "serialize_ms": 17.242100002476946,
+            "total_ms": 203.3452000032412
+          },
+          {
+            "extract_ms": 393.0373999901349,
+            "serialize_ms": 19.181299998308532,
+            "total_ms": 412.2186999884434
+          }
+        ],
+        "repeated_median": {
+          "extract_ms": 205.96359999035485,
+          "serialize_ms": 17.242100002476946,
+          "total_ms": 222.82579998136498
+        },
+        "peak_rss_bytes": 51539968,
+        "output_bytes": 92326,
+        "output_sha256": "46649d4d0baeb567b1bf589ae5cd294688787938cb695f1c8802efd9d50282d7",
+        "loaded_modules": [
+          "numpy"
+        ],
+        "worker_process_ms": 1833.7198000081116,
+        "source": "current worktree src"
+      },
+      "current_typed_formats": {
+        "mode": "light",
+        "requested_backend": "default light route (OOXML with existing fallback policy)",
+        "cell_value_mode": "typed",
+        "include_cell_formats": true,
+        "import_ms": 13.207399999373592,
+        "first": {
+          "extract_ms": 932.6042000029702,
+          "serialize_ms": 87.84379999269731,
+          "total_ms": 1020.4479999956675
+        },
+        "repeated": [
+          {
+            "extract_ms": 294.7435000096448,
+            "serialize_ms": 115.42289999488275,
+            "total_ms": 410.16640000452753
+          },
+          {
+            "extract_ms": 347.68970000732224,
+            "serialize_ms": 73.53130000410601,
+            "total_ms": 421.22100001142826
+          },
+          {
+            "extract_ms": 278.9684000017587,
+            "serialize_ms": 64.16879998869263,
+            "total_ms": 343.13719999045134
+          }
+        ],
+        "repeated_median": {
+          "extract_ms": 294.7435000096448,
+          "serialize_ms": 73.53130000410601,
+          "total_ms": 410.16640000452753
+        },
+        "peak_rss_bytes": 60743680,
+        "output_bytes": 486046,
+        "output_sha256": "819d32821da691b88a3da8e781c4a635885f2f05a2af85d542c8be0aa493b604",
+        "loaded_modules": [
+          "numpy"
+        ],
+        "worker_process_ms": 2444.2117999860784,
+        "source": "current worktree src"
+      }
+    },
+    {
+      "input": {
+        "name": "multiple_print_ranges_4sheets.xlsx",
+        "sha256": "30d2be1d1a1d6a430b399be73900202fdbfebe4282b3f9079452901515d0d75b",
+        "size_bytes": 25687
+      },
+      "baseline_legacy": {
+        "mode": "light",
+        "requested_backend": "default light route (OOXML with existing fallback policy)",
+        "cell_value_mode": "legacy",
+        "include_cell_formats": false,
+        "import_ms": 17.646899999817833,
+        "first": {
+          "extract_ms": 564.6363999985624,
+          "serialize_ms": 5.968199999188073,
+          "total_ms": 570.6045999977505
+        },
+        "repeated": [
+          {
+            "extract_ms": 70.81999999354593,
+            "serialize_ms": 1.3575000048149377,
+            "total_ms": 72.17749999836087
+          },
+          {
+            "extract_ms": 58.35409999417607,
+            "serialize_ms": 1.1149000056320801,
+            "total_ms": 59.46899999980815
+          },
+          {
+            "extract_ms": 61.27649999689311,
+            "serialize_ms": 1.302800010307692,
+            "total_ms": 62.5793000072008
+          }
+        ],
+        "repeated_median": {
+          "extract_ms": 61.27649999689311,
+          "serialize_ms": 1.302800010307692,
+          "total_ms": 62.5793000072008
+        },
+        "peak_rss_bytes": 46493696,
+        "output_bytes": 8601,
+        "output_sha256": "6d5c533d90887350a2971dd877435d82973c8f1a89b6135a6311e71b8d865c15",
+        "loaded_modules": [
+          "numpy"
+        ],
+        "worker_process_ms": 1029.9998999980744,
+        "source": "archived baseline src"
+      },
+      "current_legacy": {
+        "mode": "light",
+        "requested_backend": "default light route (OOXML with existing fallback policy)",
+        "cell_value_mode": "legacy",
+        "include_cell_formats": false,
+        "import_ms": 10.4527999938,
+        "first": {
+          "extract_ms": 586.1490999959642,
+          "serialize_ms": 8.76149999385234,
+          "total_ms": 594.9105999898165
+        },
+        "repeated": [
+          {
+            "extract_ms": 83.47579999826849,
+            "serialize_ms": 1.283700010390021,
+            "total_ms": 84.7595000086585
+          },
+          {
+            "extract_ms": 66.45140000910033,
+            "serialize_ms": 1.3649000029545277,
+            "total_ms": 67.81630001205485
+          },
+          {
+            "extract_ms": 63.80620000709314,
+            "serialize_ms": 1.4134999946691096,
+            "total_ms": 65.21970000176225
+          }
+        ],
+        "repeated_median": {
+          "extract_ms": 66.45140000910033,
+          "serialize_ms": 1.3649000029545277,
+          "total_ms": 67.81630001205485
+        },
+        "peak_rss_bytes": 46821376,
+        "output_bytes": 8601,
+        "output_sha256": "6d5c533d90887350a2971dd877435d82973c8f1a89b6135a6311e71b8d865c15",
+        "loaded_modules": [
+          "numpy"
+        ],
+        "worker_process_ms": 1055.1867000031052,
+        "source": "current worktree src"
+      },
+      "current_typed": {
+        "mode": "light",
+        "requested_backend": "default light route (OOXML with existing fallback policy)",
+        "cell_value_mode": "typed",
+        "include_cell_formats": false,
+        "import_ms": 22.05070000491105,
+        "first": {
+          "extract_ms": 664.727600000333,
+          "serialize_ms": 6.369900002027862,
+          "total_ms": 671.0975000023609
+        },
+        "repeated": [
+          {
+            "extract_ms": 89.76269999402575,
+            "serialize_ms": 1.2035999970976263,
+            "total_ms": 90.96629999112338
+          },
+          {
+            "extract_ms": 86.17670000239741,
+            "serialize_ms": 1.1699000024236739,
+            "total_ms": 87.34660000482108
+          },
+          {
+            "extract_ms": 87.94480000506155,
+            "serialize_ms": 1.5408000035677105,
+            "total_ms": 89.48560000862926
+          }
+        ],
+        "repeated_median": {
+          "extract_ms": 87.94480000506155,
+          "serialize_ms": 1.2035999970976263,
+          "total_ms": 89.48560000862926
+        },
+        "peak_rss_bytes": 46796800,
+        "output_bytes": 8601,
+        "output_sha256": "6d5c533d90887350a2971dd877435d82973c8f1a89b6135a6311e71b8d865c15",
+        "loaded_modules": [
+          "numpy"
+        ],
+        "worker_process_ms": 1199.4879999983823,
+        "source": "current worktree src"
+      },
+      "current_typed_formats": {
+        "mode": "light",
+        "requested_backend": "default light route (OOXML with existing fallback policy)",
+        "cell_value_mode": "typed",
+        "include_cell_formats": true,
+        "import_ms": 14.76719998754561,
+        "first": {
+          "extract_ms": 682.8584000031697,
+          "serialize_ms": 10.528200000408106,
+          "total_ms": 693.3866000035778
+        },
+        "repeated": [
+          {
+            "extract_ms": 89.84839999175165,
+            "serialize_ms": 3.1753000075696036,
+            "total_ms": 93.02369999932125
+          },
+          {
+            "extract_ms": 96.31230001104996,
+            "serialize_ms": 3.072999999858439,
+            "total_ms": 99.3853000109084
+          },
+          {
+            "extract_ms": 96.23809999902733,
+            "serialize_ms": 3.653500010841526,
+            "total_ms": 99.89160000986885
+          }
+        ],
+        "repeated_median": {
+          "extract_ms": 96.23809999902733,
+          "serialize_ms": 3.1753000075696036,
+          "total_ms": 99.3853000109084
+        },
+        "peak_rss_bytes": 47226880,
+        "output_bytes": 23901,
+        "output_sha256": "e7a7b729239f3a8ce4e8eac1389c001455e7a7e7626891bdb2ef7432e454c548",
+        "loaded_modules": [
+          "numpy"
+        ],
+        "worker_process_ms": 1239.1326000069967,
+        "source": "current worktree src"
+      }
+    }
+  ],
+  "workload_set": [
+    "small.xlsx",
+    "large.xlsx",
+    "sparse.xlsx",
+    "style-heavy.xlsx",
+    "table-heavy.xlsx",
+    "multiple_print_ranges_4sheets.xlsx"
+  ]
+}

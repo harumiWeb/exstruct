@@ -3,11 +3,16 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Literal
+from typing import Literal, TypedDict
 
 from ..constraints import validate_libreoffice_extraction_request
 from ..models import WorkbookData
 from .pipeline import resolve_extraction_inputs, run_extraction_pipeline
+
+
+class _CellValueOptionKwargs(TypedDict, total=False):
+    cell_value_mode: Literal["legacy", "typed"]
+    include_cell_formats: bool
 
 
 def extract_workbook(  # noqa: C901
@@ -23,6 +28,8 @@ def extract_workbook(  # noqa: C901
     include_formulas_map: bool | None = None,
     include_merged_cells: bool | None = None,
     include_merged_values_in_rows: bool = True,
+    cell_value_mode: Literal["legacy", "typed"] = "legacy",
+    include_cell_formats: bool = False,
 ) -> WorkbookData:
     """
     Extract a workbook into a structured WorkbookData representation.
@@ -54,6 +61,17 @@ def extract_workbook(  # noqa: C901
         mode=mode,
         include_auto_page_breaks=include_auto_page_breaks,
     )
+    if cell_value_mode not in {"legacy", "typed"}:
+        raise ValueError(f"Unsupported cell value mode: {cell_value_mode}")
+    if include_cell_formats and cell_value_mode != "typed":
+        raise ValueError("include_cell_formats requires cell_value_mode='typed'")
+
+    optional_cell_options: _CellValueOptionKwargs = {}
+    if cell_value_mode != "legacy" or include_cell_formats:
+        optional_cell_options = {
+            "cell_value_mode": cell_value_mode,
+            "include_cell_formats": include_cell_formats,
+        }
     inputs = resolve_extraction_inputs(
         normalized_file_path,
         mode=mode,
@@ -66,6 +84,7 @@ def extract_workbook(  # noqa: C901
         include_formulas_map=include_formulas_map,
         include_merged_cells=include_merged_cells,
         include_merged_values_in_rows=include_merged_values_in_rows,
+        **optional_cell_options,
     )
     result = run_extraction_pipeline(inputs)
     return result.workbook

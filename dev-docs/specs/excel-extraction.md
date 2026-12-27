@@ -101,11 +101,29 @@ values, formulas, relationships, tables, lifecycle and limitations.
 ## Cell Extraction
 
 - Read supported `.xlsx` / `.xlsm` light-mode cached cell values directly from
-  OOXML. The compatibility pipeline retains openpyxl reading; `.xls` behavior
-  remains unchanged. No production pandas reader is used.
-- Ignore blank cells
-- Normalize row data into `CellRow`
-- Preserve existing numeric coercion (including zero-prefixed numeric strings), boolean/date/time text,
+  OOXML. The compatibility pipeline retains openpyxl reading and `.xls` uses
+  xlrd. No production pandas reader is used.
+- `cell_value_mode="legacy"` is the default and preserves the existing
+  missing-token filtering and numeric-string normalization contract.
+- `cell_value_mode="typed"` preserves stored strings, numeric and boolean
+  types, and adds sparse `CellRow.cell_metadata` for source type information,
+  Excel errors, uncached formula results, and numeric date/time serials.
+  Numeric date/time values stay raw serials; their format and 1900/1904 date
+  system are metadata. `include_cell_formats=True` adds number formats for
+  other stored cells and requires typed mode.
+- Actual blanks are absent. Distinguishable empty text is a present empty string
+  in typed mode. An Excel error has metadata and no value in `c`; literal error
+  text remains ordinary text. Formula values are stored caches only; uncached
+  formulas are marked as missing and are never recalculated.
+- Typed metadata follows alpha-column conversion, merged-value filtering, and
+  print-area slicing/normalization. JSON, YAML, and TOON preserve the stored
+  typed value types and explicit empty text.
+- Excel COM and LibreOffice enrichment do not supply recalculated values for
+  typed extraction. Cell values continue to come from the saved-file readers.
+- xlrd does not expose enough evidence to distinguish a BIFF formula with no
+  cached result from a genuinely blank cell when the file contains no cached
+  value. Do not claim that typed mode can identify that BIFF case.
+- In legacy mode, preserve existing numeric coercion (including zero-prefixed numeric strings), boolean/date/time text,
   row gaps, sheet ordering and the former reader's default missing-string tokens.
   Excel error cells are omitted as before. Missing tokens are matched before
   trimming, so padded tokens remain ordinary text.

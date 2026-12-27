@@ -5,8 +5,9 @@ from pathlib import Path
 import re
 from typing import Any, TypeAlias, cast
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
+from ..models import CellMetadata
 from .io import PathPolicy
 
 JsonScalar: TypeAlias = str | int | float | bool | None
@@ -22,6 +23,9 @@ class CellReadItem(BaseModel):
     cell: str
     value: JsonScalar = None
     formula: str | None = None
+    cell_metadata: CellMetadata | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
 
 class FormulaReadItem(BaseModel):
@@ -117,6 +121,7 @@ def read_range(
 
     value_map = _build_value_map(sheet_data)
     formula_map, has_formula_map = _build_formula_map(sheet_data)
+    cell_metadata_map = _build_cell_metadata_map(sheet_data)
     warnings: list[str] = []
     if request.include_formulas and not has_formula_map:
         warnings.append(
@@ -130,13 +135,20 @@ def read_range(
             coord = (row, col)
             value = value_map.get(coord)
             formula = formula_map.get(coord) if request.include_formulas else None
-            if not request.include_empty and value is None and formula is None:
+            cell_metadata = cell_metadata_map.get(coord)
+            if (
+                not request.include_empty
+                and value is None
+                and formula is None
+                and cell_metadata is None
+            ):
                 continue
             items.append(
                 CellReadItem(
                     cell=_format_cell(row, col),
                     value=value,
                     formula=formula,
+                    cell_metadata=cell_metadata,
                 )
             )
 
@@ -166,6 +178,7 @@ def read_cells(
     sheet_name, sheet_data = _select_sheet(data, request.sheet)
     value_map = _build_value_map(sheet_data)
     formula_map, has_formula_map = _build_formula_map(sheet_data)
+    cell_metadata_map = _build_cell_metadata_map(sheet_data)
 
     warnings: list[str] = []
     if request.include_formulas and not has_formula_map:
@@ -182,9 +195,17 @@ def read_cells(
         coord = (row, col)
         value = value_map.get(coord)
         formula = formula_map.get(coord) if request.include_formulas else None
-        if value is None and formula is None:
+        cell_metadata = cell_metadata_map.get(coord)
+        if value is None and formula is None and cell_metadata is None:
             missing_cells.append(normalized)
-        items.append(CellReadItem(cell=normalized, value=value, formula=formula))
+        items.append(
+            CellReadItem(
+                cell=normalized,
+                value=value,
+                formula=formula,
+                cell_metadata=cell_metadata,
+            )
+        )
 
     return ReadCellsResult(
         book_name=_as_optional_str(data.get("book_name")),
@@ -379,6 +400,42 @@ def _build_formula_map(
     return formula_map, True
 
 
+def _build_cell_metadata_map(
+    sheet_data: dict[str, Any],
+) -> dict[CellCoordinate, CellMetadata]:
+    """Build coordinate->metadata map from row-level cell metadata.
+
+    Invalid rows, keys, and metadata entries are ignored in the same way as
+    malformed value and formula entries, keeping older or hand-edited JSON
+    readable.
+    """
+    rows = sheet_data.get("rows")
+    if not isinstance(rows, list):
+        return {}
+    metadata_map: dict[CellCoordinate, CellMetadata] = {}
+    for row_payload in rows:
+        if not isinstance(row_payload, dict):
+            continue
+        row_index = row_payload.get("r")
+        if not isinstance(row_index, int) or row_index <= 0:
+            continue
+        metadata_raw = row_payload.get("cell_metadata")
+        if not isinstance(metadata_raw, dict):
+            continue
+        for key, raw_metadata in metadata_raw.items():
+            if not isinstance(key, str):
+                continue
+            col_index = _parse_col_key(key)
+            if col_index is None:
+                continue
+            try:
+                metadata = CellMetadata.model_validate(raw_metadata)
+            except (TypeError, ValidationError):
+                continue
+            metadata_map[(row_index, col_index)] = metadata
+    return metadata_map
+
+
 def _parse_formula_position(position: object) -> CellCoordinate | None:
     """Parse formulas_map position into row/column tuple."""
     if not isinstance(position, list | tuple):
@@ -406,7 +463,7 @@ def _parse_col_key(key: str) -> int | None:
             return None
         return zero_based + 1
     normalized = stripped.upper()
-    if not normalized.isalpha():
+    if not stripped.isascii() or not normalized.isalpha():
         return None
     return _alpha_to_col(normalized)
 

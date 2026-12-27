@@ -7,6 +7,7 @@ from pydantic import BaseModel
 
 from exstruct.models import (
     Arrow,
+    CellMetadata,
     CellRow,
     Chart,
     ChartSeries,
@@ -54,6 +55,7 @@ def main() -> int:
         "workbook": WorkbookData,
         "sheet": SheetData,
         "cell_row": CellRow,
+        "cell_metadata": CellMetadata,
         "shape": Shape,
         "arrow": Arrow,
         "smartart": SmartArt,

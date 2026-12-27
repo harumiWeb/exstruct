@@ -316,6 +316,44 @@ See generated/models.md for the detailed model fields (run `python scripts/gen_m
 
 Serialized output omits shape/chart backend metadata (`provenance`, `approximation_level`, `confidence`) by default to reduce token usage. Set `include_backend_metadata=True` when you need those fields.
 
+### Typed cell values
+
+Cell extraction keeps its legacy normalization by default. Pass
+`cell_value_mode="typed"` to preserve stored text and value types. A product
+code stored as text (`"00123"`) remains a string; a numeric cell with value
+`123` remains a number even if its Excel number format displays leading zeros.
+ExStruct does not render Excel display text from a format string.
+
+```python
+wb = extract("products.xlsx", cell_value_mode="typed")
+for row in wb["Products"].rows:
+    product_code = row.c.get("0")
+    print(type(product_code).__name__, product_code)
+```
+
+Typed rows can include `cell_metadata`, keyed by the same column keys as `c`.
+Excel errors and OOXML formulas without a stored result appear there without a
+value in `c`, distinguishing an error from literal text such as `"#N/A"`. Missing
+formula-cache metadata is guaranteed for OOXML files. The BIFF `.xls` reader
+uses the evidence xlrd exposes and cannot always distinguish an uncached formula
+from a blank cell. Numeric date/time cells retain their raw Excel serial, with
+the date system and number format in metadata. OOXML ISO date cells retain their
+stored ISO text. An actual blank is omitted; a stored empty string is retained.
+JSON, YAML and TOON exports preserve these typed cell values.
+`include_cell_formats=True` includes number formats for other stored cells,
+including error metadata, and requires `cell_value_mode="typed"`.
+
+The option is available through `extract`, `process_excel`, `StructOptions`, the
+CLI, and `exstruct_extract` MCP options. Supported file readers are direct OOXML,
+openpyxl compatibility extraction, and xlrd for BIFF `.xls` files. COM and
+LibreOffice modes continue to read saved-file cell values; they do not
+recalculate formulas for this option.
+
+BIFF `.xls` files use the type and value evidence available from xlrd. That
+format-reader path cannot distinguish an uncached formula from a genuinely
+blank cell when the file exposes no cached value, so the OOXML formula-cache
+metadata guarantee does not apply to that case.
+
 Example:
 
 ```python

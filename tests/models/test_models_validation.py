@@ -3,6 +3,7 @@ import pytest
 
 from exstruct.models import (
     Arrow,
+    CellMetadata,
     CellRow,
     Chart,
     ChartSeries,
@@ -77,6 +78,42 @@ def test_cellrowの数値正規化() -> None:
     assert isinstance(cell.c["0"], int)
     assert isinstance(cell.c["1"], float)
     assert cell.c["2"] == "text"
+
+
+def test_cellrow_keeps_typed_values_and_metadata() -> None:
+    row = CellRow(
+        r=2,
+        c={"0": "00123", "1": 0, "2": False, "3": ""},
+        cell_metadata={
+            "0": CellMetadata(kind="text"),
+            "3": CellMetadata(kind="text"),
+            "4": CellMetadata(kind="error", error="#N/A"),
+        },
+    )
+
+    assert row.c == {"0": "00123", "1": 0, "2": False, "3": ""}
+    assert isinstance(row.c["0"], str)
+    assert isinstance(row.c["1"], int)
+    assert isinstance(row.c["2"], bool)
+    assert row.cell_metadata is not None
+    assert row.cell_metadata["4"].error == "#N/A"
+
+
+def test_cellrow_allows_metadata_only_rows() -> None:
+    row = CellRow(
+        r=4,
+        cell_metadata={"2": CellMetadata(kind="formula", cache_status="missing")},
+    )
+
+    assert row.c == {}
+    assert row.cell_metadata is not None
+    assert row.cell_metadata["2"].cache_status == "missing"
+
+
+def test_cellrow_default_dump_omits_absent_typed_metadata() -> None:
+    row = CellRow(r=1, c={"0": "legacy"})
+
+    assert row.model_dump(mode="json") == {"r": 1, "c": {"0": "legacy"}, "links": None}
 
 
 def test_arrow_only_fields_are_not_on_shape() -> None:

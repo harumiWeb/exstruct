@@ -6,8 +6,9 @@ Issue: [#149](https://github.com/harumiWeb/exstruct/issues/149)
 
 `exstruct.core.ooxml_session.OoxmlExtractionSession` is the read-only core
 reader for the normal `.xlsx` / `.xlsm` `light` path. It shares one ZIP with
-the OOXML rich backend and does not change public models. The openpyxl pipeline
-remains the complete compatibility path and is selected for unsupported
+the OOXML rich backend. Default mode keeps its existing public model contract;
+the opt-in typed mode uses the `CellRow.cell_metadata` contract. The openpyxl
+pipeline remains the complete compatibility path and is selected for unsupported
 constructs, direct-stage failures, `colors_map` opt-in, or active legacy
 pipeline/helper/workbook overrides. See ADR-0013.
 
@@ -61,8 +62,10 @@ with OoxmlExtractionSession(path) as session:
 - `defined_names()` preserves raw text and optional `localSheetId`; named
   formulas are not evaluated.
 - `extract_cells()` returns `CellRow`: rows 1-based, columns 0-based numeric-string
-  keys, existing missing-token filtering and numeric-string normalization. Sparse
-  gaps do not cause rectangular blank cell materialization.
+  keys, existing missing-token filtering and numeric-string normalization by
+  default. `extract_cells(cell_value_mode="typed")` preserves stored string,
+  number, and boolean types and returns sparse `CellRow.cell_metadata` when
+  needed. Sparse gaps do not cause rectangular blank cell materialization.
 - Merged follower membership is indexed once per parsed sheet over stored
   coordinates. Row/column bisect limits checks to each merge extent without
   expanding empty rectangles. Hyperlinks use bisect over emitted row keys,
@@ -70,9 +73,13 @@ with OoxmlExtractionSession(path) as session:
 - Shared strings (`s`), plain/rich inline strings (`inlineStr`), formula string
   caches (`str`), numeric (`n`), boolean (`b`) and ISO date (`d`) values are decoded.
   Formatting/phonetic annotations are omitted. Excel errors (`e`) are omitted,
-  matching current extraction.
+  matching legacy extraction. Typed extraction retains the original source kind;
+  error tokens and formula cache absence go to sparse cell metadata. Stored empty
+  text remains present.
 - Numeric date/time/duration styles and 1900/1904 workbook epochs are honored.
-  Styles serve scalar conversion, not border heuristics or colors.
+  Legacy mode converts date/time values using these styles. Typed mode returns the
+  stored numeric serial with its date system and number format in metadata. Styles
+  serve scalar conversion and cell metadata, not border heuristics or colors.
 - Formula values use stored caches without calculation. `extract_formulas_map()`
   groups normalized `=`-prefixed formulas at `(row, zero-based column)` coordinates.
   Shared followers translate relative references from the shared anchor.

@@ -23,6 +23,7 @@ from ..cells import (
 )
 from ..openpyxl_session import OpenpyxlExtractionSession
 from ..ranges import parse_range_zero_based
+from ..typed_cells import validate_cell_value_options
 from ..workbook import openpyxl_workbook as openpyxl_workbook
 from .base import CellData, MergedCellData, PrintAreaData
 
@@ -67,7 +68,13 @@ class OpenpyxlBackend:
     file_path: Path
     session: OpenpyxlExtractionSession | None = None
 
-    def extract_cells(self, *, include_links: bool) -> CellData:
+    def extract_cells(
+        self,
+        *,
+        include_links: bool,
+        cell_value_mode: str = "legacy",
+        include_cell_formats: bool = False,
+    ) -> CellData:
         """Extract cell rows from the workbook.
 
         Args:
@@ -76,9 +83,23 @@ class OpenpyxlBackend:
         Returns:
             Mapping of sheet name to cell rows.
         """
+        cell_value_mode = validate_cell_value_options(
+            cell_value_mode, include_cell_formats
+        )
         helper = (
             "extract_sheet_cells_with_links" if include_links else "extract_sheet_cells"
         )
+        if cell_value_mode == "typed":
+            return cast(
+                CellData,
+                _helper(helper)(
+                    self.file_path,
+                    cell_value_mode=cell_value_mode,
+                    include_cell_formats=include_cell_formats,
+                ),
+            )
+        if include_cell_formats:
+            raise ValueError("include_cell_formats requires cell_value_mode='typed'")
         if (
             self.session is not None
             and self.file_path.suffix.lower() in {".xlsx", ".xlsm"}

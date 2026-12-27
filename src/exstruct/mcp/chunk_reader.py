@@ -263,17 +263,45 @@ def _filter_cols(
     end_index = end - 1
     filtered: list[dict[str, Any]] = []
     for row in rows:
-        cols = row.get("c")
-        if not isinstance(cols, dict):
+        # Cell values, links, and typed metadata share the same zero-based
+        # column keys. Filter every mapping so metadata-only cells cannot
+        # leak beyond the requested range.
+        map_fields = ("c", "links", "cell_metadata")
+        if not any(isinstance(row.get(field), dict) for field in map_fields):
             filtered.append(row)
             continue
-        new_cols = {
-            key: value
-            for key, value in cols.items()
-            if _col_in_range(key, start_index, end_index)
-        }
+        had_typed_metadata = isinstance(row.get("cell_metadata"), dict) and bool(
+            row["cell_metadata"]
+        )
         new_row = dict(row)
-        new_row["c"] = new_cols
+        for field in map_fields:
+            values = row.get(field)
+            if not isinstance(values, dict):
+                continue
+            scoped_values = {
+                key: value
+                for key, value in values.items()
+                if _col_in_range(key, start_index, end_index)
+            }
+            if field == "c":
+                # Preserve the legacy row shape when the filter excludes all
+                # cells. Rows without typed metadata were previously retained
+                # with an empty c map.
+                new_row[field] = scoped_values
+            elif scoped_values:
+                new_row[field] = scoped_values
+            else:
+                new_row.pop(field, None)
+
+        # Metadata-only typed rows have no selected cells when their metadata
+        # was filtered out. Legacy rows stay in the result with c: {}, as they
+        # did before the typed metadata field was introduced.
+        has_scoped_content = any(
+            isinstance(new_row.get(field), dict) and bool(new_row[field])
+            for field in map_fields
+        )
+        if not has_scoped_content and had_typed_metadata:
+            continue
         filtered.append(new_row)
     return filtered
 

@@ -27,6 +27,7 @@ def test_sheet_schema_definitions_present() -> None:
     defs = schema["$defs"]
     assert isinstance(defs, Mapping)
     assert "CellRow" in defs
+    assert "CellMetadata" in defs
     assert "PrintArea" in defs
 
 

@@ -190,6 +190,17 @@ def build_parser() -> argparse.ArgumentParser:
         help="Output column keys as Excel-style ABC names (A, B, ..., Z, AA, ...) instead of 0-based indices.",
     )
     parser.add_argument(
+        "--cell-value-mode",
+        default="legacy",
+        choices=["legacy", "typed"],
+        help="Cell value contract. typed preserves stored text and source type metadata.",
+    )
+    parser.add_argument(
+        "--include-cell-formats",
+        action="store_true",
+        help="Include number formats for stored cells (requires --cell-value-mode typed).",
+    )
+    parser.add_argument(
         "--include-backend-metadata",
         action="store_true",
         help=(
@@ -247,6 +258,12 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(resolved_argv)
 
+    if args.include_cell_formats and args.cell_value_mode != "typed":
+        print(
+            "Error: --include-cell-formats requires --cell-value-mode typed", flush=True
+        )
+        return 1
+
     input_path: Path = args.input
     if not input_path.exists():
         print(f"File not found: {input_path}", flush=True)
@@ -254,6 +271,12 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         _validate_auto_page_breaks_request(args)
+        optional_cell_options: dict[str, object] = {}
+        if args.cell_value_mode != "legacy" or args.include_cell_formats:
+            optional_cell_options = {
+                "cell_value_mode": args.cell_value_mode,
+                "include_cell_formats": args.include_cell_formats,
+            }
         process_excel(
             file_path=input_path,
             output_path=args.output,
@@ -268,6 +291,7 @@ def main(argv: list[str] | None = None) -> int:
             auto_page_breaks_dir=getattr(args, "auto_page_breaks_dir", None),
             alpha_col=args.alpha_col,
             include_backend_metadata=args.include_backend_metadata,
+            **optional_cell_options,
         )
         return 0
     except Exception as exc:

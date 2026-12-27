@@ -1,5 +1,32 @@
 # Pass1 P2: ISO 8601週形式duration対応
 
+## PR #168 typed extraction review and merge follow-up
+
+1. Validate the seven inline review threads, three architecture observations,
+   Codacy annotation and failed CI against head `5e57ce0` and the approved typed
+   contract; implement only confirmed defects.
+2. Remove the historical commit dependency from the archive-isolation unit test;
+   enforce benchmark source stability before publication and forward explicitly
+   selected baseline refs for representative workloads.
+3. Keep metadata-only rows sorted before hyperlink binary searches, include
+   requested number formats for error cells, and replace optimizable internal
+   assertions with explicit invariant guards.
+4. Preserve numeric/alpha cells, links and metadata together through area export
+   filtering/normalization. Apply MCP column filters to metadata and retain
+   metadata-backed cell presence in A1 reads without inventing formula text.
+5. Align OOXML-only uncached-formula guarantees in both READMEs and canonical
+   specifications, and record reproducible source/formatting provenance. Existing
+   older MCP servers cannot be retroactively made to honor new options; document
+   that version boundary without changing current defaults or negotiation APIs.
+6. Run regressions, full non-COM coverage and repository hooks, push the fixes,
+   validate/read back the PR body, then wait for final-head CI/review results.
+   Resolve only corrected threads and merge without bypassing failed checks.
+
+Codacy's configured API returned HTTP 401. GitHub check `160656984320` supplies
+the actionable assertion annotation, so no token values or analyzer thresholds
+are changed. Durable verification and limitations belong in
+`dev-docs/testing/typed-cell-values.md` and the typed extraction specification.
+
 ## 調査結果
 
 - Pass1 report/evidenceのP2を現行`41dde94a3c3dbfc227052683a5d65affd6e40eb5`で照合した。`coerce_patch_scalar("P1W", "duration")`は`ValueError`、`TypeAdapter(timedelta)`は7日を返し、ADR-0017もduration hintの入力契約をISO 8601 durationとしているため、所見は有効。

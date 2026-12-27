@@ -132,6 +132,8 @@ def test_run_extract_applies_options(
         sheets_dir=tmp_path / "sheets",
         print_areas_dir=tmp_path / "print_areas",
         include_backend_metadata=True,
+        cell_value_mode="typed",
+        include_cell_formats=True,
     )
     request = extract_runner.ExtractRequest(
         xlsx_path=input_path,
@@ -145,6 +147,8 @@ def test_run_extract_applies_options(
     assert capture["sheets_dir"] == options.sheets_dir
     assert capture["print_areas_dir"] == options.print_areas_dir
     assert capture["include_backend_metadata"] is True
+    assert capture["cell_value_mode"] == "typed"
+    assert capture["include_cell_formats"] is True
 
 
 def test_try_read_workbook_meta_import_error(

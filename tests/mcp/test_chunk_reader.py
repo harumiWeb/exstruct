@@ -12,6 +12,13 @@ from exstruct.mcp.chunk_reader import (
     ReadJsonChunkRequest,
     read_json_chunk,
 )
+from exstruct.models import (
+    CellMetadata,
+    CellRow,
+    SheetData,
+    WorkbookData,
+    convert_workbook_keys_to_alpha,
+)
 
 
 def _write_json(path: Path, data: Mapping[str, object]) -> None:
@@ -72,6 +79,37 @@ def test_read_json_chunk_with_filters(tmp_path: Path) -> None:
     assert len(rows) == 1
     assert rows[0]["r"] == 1
     assert rows[0]["c"] == {"0": "A"}
+
+
+def test_read_json_chunk_keeps_legacy_rows_with_no_values_in_selected_columns(
+    tmp_path: Path,
+) -> None:
+    data = {
+        "book_name": "book",
+        "sheets": {
+            "Sheet1": {
+                "rows": [
+                    {"r": 1, "c": {"1": "outside"}},
+                    {"r": 2, "c": {}},
+                ]
+            }
+        },
+    }
+    out = tmp_path / "out.json"
+    _write_json(out, data)
+
+    result = read_json_chunk(
+        ReadJsonChunkRequest(
+            out_path=out,
+            sheet="Sheet1",
+            max_bytes=10_000,
+            filter=ReadJsonChunkFilter(cols=(1, 1)),
+        )
+    )
+    assert json.loads(result.chunk)["sheet"]["rows"] == [
+        {"r": 1, "c": {}},
+        {"r": 2, "c": {}},
+    ]
 
 
 def test_read_json_chunk_requires_sheet(tmp_path: Path) -> None:
@@ -242,6 +280,120 @@ def test_read_json_chunk_with_alpha_col_keys(tmp_path: Path) -> None:
     result_aa = read_json_chunk(request_aa)
     payload_aa = json.loads(result_aa.chunk)
     assert payload_aa["sheet"]["rows"][0]["c"] == {"AA": "AA1", "ab": "AB1"}
+
+
+def test_read_json_chunk_scopes_typed_metadata_and_links_across_pages(
+    tmp_path: Path,
+) -> None:
+    workbook = WorkbookData(
+        book_name="typed.xlsx",
+        sheets={
+            "Data": SheetData(
+                rows=[
+                    CellRow(
+                        r=1,
+                        c={"0": "A1", "1": "B1", "26": "AA1", "27": "AB1"},
+                        links={
+                            "0": "https://example.test/a1",
+                            "1": "https://example.test/b1",
+                            "26": "https://example.test/aa1",
+                            "27": "https://example.test/ab1",
+                        },
+                        cell_metadata={
+                            "0": CellMetadata(kind="text"),
+                            "1": CellMetadata(kind="number"),
+                            "26": CellMetadata(kind="date_serial"),
+                            "27": CellMetadata(kind="error", error="#N/A"),
+                        },
+                    ),
+                    CellRow(
+                        r=2,
+                        cell_metadata={
+                            "0": CellMetadata(kind="error", error="#DIV/0!"),
+                            "1": CellMetadata(kind="number"),
+                            "26": CellMetadata(kind="formula", cache_status="missing"),
+                            "27": CellMetadata(kind="error", error="#VALUE!"),
+                        },
+                    ),
+                ]
+            )
+        },
+    )
+    out = tmp_path / "typed.json"
+    workbook.save(out)
+
+    first_row = {
+        "r": 1,
+        "c": {"0": "A1"},
+        "links": {"0": "https://example.test/a1"},
+        "cell_metadata": {"0": {"kind": "text"}},
+    }
+    first_payload = {
+        "book_name": "typed.xlsx",
+        "sheet_name": "Data",
+        "sheet": {"rows": [first_row]},
+    }
+    max_bytes = len(chunk_reader._serialize_json(first_payload).encode("utf-8"))
+
+    first_page = read_json_chunk(
+        ReadJsonChunkRequest(
+            out_path=out,
+            sheet="Data",
+            max_bytes=max_bytes,
+            filter=ReadJsonChunkFilter(cols=(1, 1)),
+        )
+    )
+    first_page_rows = json.loads(first_page.chunk)["sheet"]["rows"]
+    assert first_page_rows == [first_row]
+    assert first_page.next_cursor == "1"
+
+    second_page = read_json_chunk(
+        ReadJsonChunkRequest(
+            out_path=out,
+            sheet="Data",
+            max_bytes=10_000,
+            filter=ReadJsonChunkFilter(cols=(1, 1)),
+            cursor=first_page.next_cursor,
+        )
+    )
+    second_page_rows = json.loads(second_page.chunk)["sheet"]["rows"]
+    assert second_page_rows == [
+        {"r": 2, "cell_metadata": {"0": {"kind": "error", "error": "#DIV/0!"}}}
+    ]
+    assert second_page.next_cursor is None
+
+    alpha_out = tmp_path / "typed-alpha.json"
+    convert_workbook_keys_to_alpha(workbook).save(alpha_out)
+    alpha_result = read_json_chunk(
+        ReadJsonChunkRequest(
+            out_path=alpha_out,
+            sheet="Data",
+            max_bytes=10_000,
+            filter=ReadJsonChunkFilter(cols=(27, 28)),
+        )
+    )
+    alpha_rows = json.loads(alpha_result.chunk)["sheet"]["rows"]
+    assert alpha_rows == [
+        {
+            "r": 1,
+            "c": {"AA": "AA1", "AB": "AB1"},
+            "links": {
+                "AA": "https://example.test/aa1",
+                "AB": "https://example.test/ab1",
+            },
+            "cell_metadata": {
+                "AA": {"kind": "date_serial"},
+                "AB": {"kind": "error", "error": "#N/A"},
+            },
+        },
+        {
+            "r": 2,
+            "cell_metadata": {
+                "AA": {"kind": "formula", "cache_status": "missing"},
+                "AB": {"kind": "error", "error": "#VALUE!"},
+            },
+        },
+    ]
 
 
 def test_read_json_chunk_warns_on_base_payload_exceeds_max_bytes(
