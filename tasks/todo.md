@@ -9,8 +9,11 @@
    with metadata present and absent, then run repository hooks and docs build.
 3. Investigate the failed Windows LibreOffice smoke job and rerun only when the
    failure is established as environmental; require final-head checks to pass.
-4. Rebuild and inspect 0.10.0 artifacts from the merged commit, then create the
-   matching tag, GitHub Release and PyPI upload using the environment token.
+4. Recheck Dependabot #183 / GHSA-rr9w-vmjp-9cg9 and its patched-version status
+   before tagging or publication; document the remaining optional Pillow
+   advisory in the release notes. Rebuild and inspect 0.10.0 artifacts from the
+   merged commit, then create the matching tag, GitHub Release and PyPI upload
+   using the environment token.
    Verify remote tag SHA, published artifacts and installation before completion.
 
 ## PR #168 typed extraction review and merge follow-up
