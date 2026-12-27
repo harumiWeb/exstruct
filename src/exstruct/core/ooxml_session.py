@@ -933,7 +933,9 @@ class OoxmlExtractionSession:
         if raw is None:
             return None
         value, metadata = raw
-        if value is None or not include_cell_formats:
+        if not include_cell_formats:
+            return value, metadata
+        if value is None and metadata.get("kind") != "error":
             return value, metadata
         style = data.styles.get((row, col), 0)
         formats = self._number_formats()
@@ -1050,7 +1052,8 @@ class OoxmlExtractionSession:
             )
         data.styles[position] = style
         typed_values = data.typed_values
-        assert typed_values is not None
+        if typed_values is None:
+            raise RuntimeError("Typed OOXML cell source values were not initialized")
         typed_values[position] = self._typed_cell_value(node, style_override=style)
         formula = node.find(f"{_XML_PREFIX}f")
         if formula is not None:
@@ -1106,7 +1109,8 @@ class OoxmlExtractionSession:
         metadata_by_row: dict[int, dict[str, dict[str, str]]] = {}
         covered = _covered_followers(data)
         typed_values = data.typed_values
-        assert typed_values is not None
+        if typed_values is None:
+            raise RuntimeError("Typed OOXML cell source values were not initialized")
         for (row, col), raw in sorted(typed_values.items()):
             if (row, col) in covered:
                 continue
@@ -1141,7 +1145,7 @@ class OoxmlExtractionSession:
     ) -> list[CellRow]:
         links: dict[int, dict[str, str]] = {}
         if include_links:
-            row_keys = list(rows)
+            row_keys = sorted(rows)
             for ref, target in data.links:
                 c1, r1, c2, r2 = _bounds(ref)
                 start = bisect_left(row_keys, r1)
@@ -1153,11 +1157,11 @@ class OoxmlExtractionSession:
         return [
             CellRow(
                 r=row,
-                c=values,
+                c=rows[row],
                 links=links.get(row),
                 cell_metadata=metadata_by_row.get(row) or None,
             )
-            for row, values in rows.items()
+            for row in sorted(rows)
         ]
 
     def extract_formulas_map(self) -> WorkbookFormulasMap:

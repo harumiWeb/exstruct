@@ -308,9 +308,10 @@ Cell extraction keeps its existing normalization by default. Use
 `cell_value_mode="typed"` when identifiers and literal text must retain their
 stored values. A text cell containing `"00123"` stays a string, while a numeric
 cell with value `123` stays numeric even if its display format is `00000`.
-Excel errors and formulas without cached results appear in the sparse
-`CellRow.cell_metadata` map so they remain distinct from literal text and blank
-cells.
+Excel errors and, for OOXML files, formulas without cached results appear in
+the sparse `CellRow.cell_metadata` map so they remain distinct from literal
+text and blank cells. Missing formula-cache metadata is guaranteed for OOXML;
+the BIFF `.xls` reader cannot always distinguish an uncached formula from a blank cell.
 
 ```python
 wb = extract("products.xlsx", cell_value_mode="typed")
@@ -319,9 +320,9 @@ for row in wb["Products"].rows:
     print(row.cell_metadata)  # error, cache, or date-serial details when present
 ```
 
-`include_cell_formats=True` adds number formats for other cells and requires
-typed mode. Typed JSON, YAML and TOON output retains empty stored strings and
-their value types. Numeric date/time cells keep the raw Excel serial; their
+`include_cell_formats=True` adds number formats for other cells, including error
+metadata, and requires typed mode. Typed JSON, YAML and TOON output retains empty
+stored strings and their value types. Numeric date/time cells keep the raw Excel serial; their
 number format and 1900/1904 date system appear in metadata. A format string does
 not promise Excel-exact rendering.
 

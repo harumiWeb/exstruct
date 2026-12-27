@@ -19,6 +19,7 @@ from ..models import (
     SheetData,
     SmartArt,
     WorkbookData,
+    col_index_to_alpha,
 )
 from ..models.types import JsonStructure
 from .serialize import (
@@ -245,18 +246,48 @@ def _row_in_area(row: CellRow, area: PrintArea) -> bool:
     return area.r1 <= row.r <= area.r2
 
 
+def _area_column_key_index(column: str) -> tuple[int, bool] | None:
+    """Return a column key's zero-based index and whether it uses alpha notation."""
+    try:
+        return int(column), False
+    except ValueError:
+        if not column or not column.isascii() or not column.isalpha():
+            return None
+
+    column_index = 0
+    for character in column.upper():
+        column_index = column_index * 26 + ord(character) - ord("A") + 1
+    return column_index - 1, True
+
+
+def _area_column_output_key(
+    column: str,
+    column_index: int,
+    area: PrintArea,
+    *,
+    is_alpha: bool,
+    normalize: bool,
+) -> str:
+    if not normalize:
+        return column
+    offset = column_index - area.c1
+    return col_index_to_alpha(offset) if is_alpha else str(offset)
+
+
 def _filter_cell_metadata_to_area(
     metadata: dict[str, CellMetadata], area: PrintArea, *, normalize: bool
 ) -> dict[str, CellMetadata]:
     """Keep metadata inside a print area and apply the same column offset."""
     filtered: dict[str, CellMetadata] = {}
     for column, cell_metadata in metadata.items():
-        try:
-            column_index = int(column)
-        except Exception:
+        parsed_column = _area_column_key_index(column)
+        if parsed_column is None:
             continue
+        column_index, is_alpha = parsed_column
         if area.c1 <= column_index <= area.c2:
-            key = str(column_index - area.c1) if normalize else column
+            key = _area_column_output_key(
+                column, column_index, area, is_alpha=is_alpha, normalize=normalize
+            )
             filtered[key] = cell_metadata
     return filtered
 
@@ -276,22 +307,26 @@ def _filter_row_to_area(
     )
 
     for col_idx_str, value in row.c.items():
-        try:
-            col_idx = int(col_idx_str)
-        except Exception:
+        parsed_column = _area_column_key_index(col_idx_str)
+        if parsed_column is None:
             continue
+        col_idx, is_alpha = parsed_column
         if area.c1 <= col_idx <= area.c2:
-            key = str(col_idx - area.c1) if normalize else col_idx_str
+            key = _area_column_output_key(
+                col_idx_str, col_idx, area, is_alpha=is_alpha, normalize=normalize
+            )
             filtered_cells[key] = value
 
     if row.links:
         for col_idx_str, url in row.links.items():
-            try:
-                col_idx = int(col_idx_str)
-            except Exception:
+            parsed_column = _area_column_key_index(col_idx_str)
+            if parsed_column is None:
                 continue
+            col_idx, is_alpha = parsed_column
             if area.c1 <= col_idx <= area.c2:
-                key = str(col_idx - area.c1) if normalize else col_idx_str
+                key = _area_column_output_key(
+                    col_idx_str, col_idx, area, is_alpha=is_alpha, normalize=normalize
+                )
                 filtered_links[key] = url
 
     if not filtered_cells and not filtered_links and not filtered_metadata:

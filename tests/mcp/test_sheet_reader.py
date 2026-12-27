@@ -14,6 +14,13 @@ from exstruct.mcp.sheet_reader import (
     read_formulas,
     read_range,
 )
+from exstruct.models import (
+    CellMetadata,
+    CellRow,
+    SheetData,
+    WorkbookData,
+    convert_workbook_keys_to_alpha,
+)
 
 
 def _write_json(path: Path, data: Mapping[str, object]) -> None:
@@ -88,6 +95,90 @@ def test_read_cells_keeps_input_order_and_reports_missing(tmp_path: Path) -> Non
     assert result.cells[0].formula == "=SUM(D124:F124)*G124*(1-H124)"
     assert result.cells[2].value == 12345
     assert result.cells[3].value == "head"
+
+
+def test_readers_include_metadata_only_typed_cells_from_persisted_export(
+    tmp_path: Path,
+) -> None:
+    workbook = WorkbookData(
+        book_name="typed.xlsx",
+        sheets={
+            "Data": SheetData(
+                rows=[
+                    CellRow(
+                        r=1,
+                        cell_metadata={
+                            "0": CellMetadata(kind="error", error="#N/A"),
+                            "1": CellMetadata(kind="formula", cache_status="missing"),
+                            "26": CellMetadata(
+                                kind="date_serial",
+                                number_format="yyyy-mm-dd",
+                                date_system="1900",
+                            ),
+                            "27": CellMetadata(kind="error", error="#VALUE!"),
+                        },
+                    )
+                ]
+            )
+        },
+    )
+    out = tmp_path / "typed.json"
+    workbook.save(out)
+
+    cells = read_cells(
+        ReadCellsRequest(
+            out_path=out,
+            sheet="Data",
+            addresses=["A1", "B1", "C1"],
+            include_formulas=True,
+        )
+    )
+    assert cells.missing_cells == ["C1"]
+    assert cells.cells[0].value is None
+    assert cells.cells[0].formula is None
+    assert cells.cells[0].cell_metadata is not None
+    assert cells.cells[0].cell_metadata.kind == "error"
+    assert cells.cells[0].cell_metadata.error == "#N/A"
+    assert cells.cells[1].formula is None
+    assert cells.cells[1].cell_metadata is not None
+    assert cells.cells[1].cell_metadata.kind == "formula"
+    assert cells.cells[1].cell_metadata.cache_status == "missing"
+    assert "cell_metadata" not in cells.cells[2].model_dump()
+
+    nonempty_range = read_range(
+        ReadRangeRequest(
+            out_path=out,
+            sheet="Data",
+            range="A1:AB1",
+            include_formulas=True,
+            include_empty=False,
+        )
+    )
+    assert [item.cell for item in nonempty_range.cells] == ["A1", "B1", "AA1", "AB1"]
+    assert nonempty_range.cells[2].cell_metadata is not None
+    assert nonempty_range.cells[2].cell_metadata.number_format == "yyyy-mm-dd"
+    assert nonempty_range.cells[2].cell_metadata.date_system == "1900"
+    assert nonempty_range.cells[3].cell_metadata is not None
+    assert nonempty_range.cells[3].cell_metadata.error == "#VALUE!"
+
+    formulas = read_formulas(ReadFormulasRequest(out_path=out, sheet="Data"))
+    assert formulas.formulas == []
+
+    alpha_out = tmp_path / "typed-alpha.json"
+    convert_workbook_keys_to_alpha(workbook).save(alpha_out)
+    alpha_cells = read_cells(
+        ReadCellsRequest(
+            out_path=alpha_out,
+            sheet="Data",
+            addresses=["AA1", "AB1"],
+            include_formulas=False,
+        )
+    )
+    assert alpha_cells.missing_cells == []
+    assert alpha_cells.cells[0].cell_metadata is not None
+    assert alpha_cells.cells[0].cell_metadata.kind == "date_serial"
+    assert alpha_cells.cells[1].cell_metadata is not None
+    assert alpha_cells.cells[1].cell_metadata.error == "#VALUE!"
 
 
 def test_read_formulas_with_range_and_values_alpha_col(tmp_path: Path) -> None:
@@ -237,6 +328,26 @@ def test_sheet_reader_private_parsers_and_normalizers() -> None:
     assert sheet_reader._parse_col_key("3") == 4
     assert sheet_reader._parse_col_key("AB") == 28
     assert sheet_reader._parse_col_key("A1") is None
+
+    metadata_map = sheet_reader._build_cell_metadata_map(
+        {
+            "rows": [
+                {
+                    "r": 1,
+                    "cell_metadata": {
+                        "0": {"kind": "error", "error": "#N/A"},
+                        "AA": {"kind": "formula", "cache_status": "missing"},
+                        "bad-key": {"kind": "text"},
+                        "2": {"kind": "unknown"},
+                    },
+                },
+                {"r": 0, "cell_metadata": {"0": {"kind": "text"}}},
+            ]
+        }
+    )
+    assert metadata_map[(1, 1)].kind == "error"
+    assert metadata_map[(1, 27)].cache_status == "missing"
+    assert len(metadata_map) == 2
 
     with pytest.raises(ValueError, match="Invalid column index"):
         sheet_reader._col_to_alpha(0)

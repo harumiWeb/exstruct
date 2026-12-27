@@ -1,6 +1,6 @@
 # ExStruct Data Model Specification
 
-**Version**: 0.17
+**Version**: 0.18
 **Status**: Canonical
 
 This document is the single canonical source for all models returned by ExStruct.
@@ -90,16 +90,20 @@ CellMetadata {
 `CellRow.c`; metadata for an error or a formula without a cached value may have no
 matching `c` value. Such rows remain present even when `c` has no entries. In
 typed mode, a stored empty string is kept in `c` and gets `kind="text"` metadata
-so serializers do not drop it. Legacy extraction omits `cell_metadata` and keeps
-its historical cell normalization.
+so serializers do not drop it. Rows are returned in ascending row order,
+including rows retained only for metadata. Legacy extraction omits
+`cell_metadata` and keeps its historical cell normalization.
 
 Numeric date, time, and elapsed-duration cells keep their raw Excel serial in
 `c`; `date_system` and `number_format` make that value interpretable without
 claiming to reproduce Excel rendering. ISO date cells keep their stored string
 and use `kind="iso_date"`. Excel errors appear only in metadata, preserving the
-difference between a typed error and literal text such as `"#N/A"`. An uncached
-formula has `kind="formula"` and `cache_status="missing"`; ExStruct does not
-calculate the formula.
+difference between a typed error and literal text such as `"#N/A"`. An OOXML
+formula without a stored cached value has `kind="formula"` and
+`cache_status="missing"`; ExStruct does not calculate the formula. xlrd does not
+expose enough BIFF formula-record evidence to guarantee this distinction for
+`.xls` files. With `include_cell_formats=True`, error metadata also includes the
+cell's number format.
 
 ---
 
@@ -286,6 +290,7 @@ Common:
 - 0.15: Changed `MergedCells` to schema + items format introducing a compressed representation
 - 0.16: Added `SheetData.formulas_map`
 - 0.17: Added typed cell values and sparse `CellRow.cell_metadata` for extraction fidelity.
+- 0.18: Clarified row ordering, OOXML-only missing formula-cache evidence, and format metadata for errors.
 
 ---
 

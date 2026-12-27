@@ -42,9 +42,9 @@ def test_isolated_child_imports_requested_source_and_reports_metrics(
 
 
 def test_archived_baseline_source_is_a_separate_tree(tmp_path: Path) -> None:
-    source = issue167_typed._archive_source("69ed56c", tmp_path)
+    source = issue167_typed._archive_source("HEAD", tmp_path)
 
-    assert source["ref"] == "69ed56c"
+    assert source["ref"] == "HEAD"
     assert len(source["archive_sha256"]) == 64
     assert (tmp_path / "src" / "exstruct" / "__init__.py").is_file()
 
@@ -58,6 +58,87 @@ def test_source_hash_gate_detects_intervening_edits(tmp_path: Path) -> None:
     assert issue167_typed._source_sha256(tmp_path) == before
     source.write_text("VALUE = 2\n", encoding="utf-8")
     assert issue167_typed._source_sha256(tmp_path) != before
+
+
+def test_main_rejects_source_changes_without_replacing_output(
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "input.xlsx"
+    _tiny_workbook(path)
+    output = tmp_path / "benchmark.json"
+    output.write_text("existing artifact\n", encoding="utf-8")
+    hashes = iter(("before", "after"))
+    monkeypatch.setattr(
+        issue167_typed, "_source_sha256", lambda _repository: next(hashes)
+    )
+    monkeypatch.setattr(
+        issue167_typed,
+        "_archive_source",
+        lambda ref, _destination: {
+            "ref": ref,
+            "revision": "baseline-revision",
+            "archive_sha256": "archive-hash",
+        },
+    )
+    monkeypatch.setattr(
+        issue167_typed,
+        "_run_case",
+        lambda *_args, **_kwargs: {"output_sha256": "same-output"},
+    )
+
+    code = issue167_typed.main(
+        [
+            "--input",
+            str(path),
+            "--baseline-ref",
+            "HEAD",
+            "--repeats",
+            "1",
+            "--output",
+            str(output),
+        ]
+    )
+
+    assert code == 1
+    assert output.read_text(encoding="utf-8") == "existing artifact\n"
+    assert "Source changed during benchmark measurement" in capsys.readouterr().err
+
+
+def test_representative_benchmark_passes_requested_baseline_ref(
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    from benchmark import performance_fixtures
+
+    fixtures = []
+    for name in ("small", "large", "sparse", "style-heavy", "table-heavy"):
+        path = tmp_path / f"{name}.xlsx"
+        path.touch()
+        fixtures.append(path)
+    monkeypatch.setattr(
+        performance_fixtures, "generate_fixtures", lambda _directory: fixtures
+    )
+    captured: dict[str, str] = {}
+
+    def fake_run_benchmark(
+        _inputs: list[Path], baseline_ref: str, _repeats: int, _timeout: float
+    ) -> dict[str, object]:
+        captured["baseline_ref"] = baseline_ref
+        return {"results": []}
+
+    monkeypatch.setattr(issue167_typed, "run_benchmark", fake_run_benchmark)
+
+    code = issue167_typed.main(
+        ["--representative", "--baseline-ref", "HEAD", "--repeats", "1"]
+    )
+
+    result = json.loads(capsys.readouterr().out)
+    assert code == 0
+    assert captured["baseline_ref"] == "HEAD"
+    assert len(result["workload_set"]) == 6
 
 
 def test_formats_option_requires_typed_mode(capsys: pytest.CaptureFixture[str]) -> None:

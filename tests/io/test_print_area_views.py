@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from exstruct.io import save_print_area_views
+from exstruct.io import save_auto_page_break_views, save_print_area_views
 from exstruct.models import (
     Arrow,
     CellMetadata,
@@ -158,3 +158,79 @@ def test_print_area_filter_keeps_only_in_range_cell_metadata(tmp_path: Path) -> 
             "cell_metadata": {"0": {"kind": "formula", "cache_status": "missing"}},
         },
     ]
+
+
+def test_area_exports_preserve_alpha_cells_links_and_metadata(tmp_path: Path) -> None:
+    area = PrintArea(r1=1, c1=26, r2=2, c2=27)
+    sheet = SheetData(
+        rows=[
+            CellRow(
+                r=1,
+                c={"Z": "left", "aa": "first", "AB": "second", "AC": "right"},
+                links={"aa": "https://inside.example", "AC": "https://outside.example"},
+                cell_metadata={
+                    "Z": CellMetadata(kind="text"),
+                    "aa": CellMetadata(kind="error", error="#N/A"),
+                    "AB": CellMetadata(kind="number"),
+                    "AC": CellMetadata(kind="text"),
+                },
+            ),
+            CellRow(
+                r=2,
+                cell_metadata={
+                    "AB": CellMetadata(kind="formula", cache_status="missing"),
+                    "AC": CellMetadata(kind="text"),
+                },
+            ),
+            CellRow(r=3, c={"AA": "outside row"}),
+        ],
+        print_areas=[area],
+        auto_print_areas=[area],
+    )
+    workbook = WorkbookData(book_name="alpha.xlsx", sheets={"Alpha": sheet})
+
+    for export_name, export in (
+        ("print", save_print_area_views),
+        ("auto", save_auto_page_break_views),
+    ):
+        preserve_dir = tmp_path / f"{export_name}-preserve"
+        preserve_written = export(workbook, preserve_dir, fmt="json")
+        preserve = json.loads(
+            next(iter(preserve_written.values())).read_text(encoding="utf-8")
+        )
+        assert preserve["rows"] == [
+            {
+                "r": 1,
+                "c": {"aa": "first", "AB": "second"},
+                "links": {"aa": "https://inside.example"},
+                "cell_metadata": {
+                    "aa": {"kind": "error", "error": "#N/A"},
+                    "AB": {"kind": "number"},
+                },
+            },
+            {
+                "r": 2,
+                "cell_metadata": {"AB": {"kind": "formula", "cache_status": "missing"}},
+            },
+        ]
+
+        normalize_dir = tmp_path / f"{export_name}-normalize"
+        normalize_written = export(workbook, normalize_dir, fmt="json", normalize=True)
+        normalized = json.loads(
+            next(iter(normalize_written.values())).read_text(encoding="utf-8")
+        )
+        assert normalized["rows"] == [
+            {
+                "r": 0,
+                "c": {"A": "first", "B": "second"},
+                "links": {"A": "https://inside.example"},
+                "cell_metadata": {
+                    "A": {"kind": "error", "error": "#N/A"},
+                    "B": {"kind": "number"},
+                },
+            },
+            {
+                "r": 1,
+                "cell_metadata": {"B": {"kind": "formula", "cache_status": "missing"}},
+            },
+        ]

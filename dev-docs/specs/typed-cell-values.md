@@ -15,8 +15,12 @@ Its entries have `kind` (`text`, `number`, `boolean`, `date_serial`, `iso_date`,
 `error`, `formula`), optional `error`, `cache_status` (`missing`), `number_format`,
 and `date_system` (`1900` or `1904`). Typed mode itself opts into the minimum
 metadata needed to distinguish values. Errors have metadata containing their token
-and no `c` value. Formula cells without a cached value have `kind="formula"`,
-`cache_status="missing"` and no `c` value. Rows containing only metadata are retained.
+and no `c` value. With `include_cell_formats=True`, error metadata also includes
+its number format. OOXML formula cells without a stored cached value have
+`kind="formula"`, `cache_status="missing"` and no `c` value. BIFF `.xls` formula
+cache absence is not guaranteed: xlrd does not expose sufficient formula-record
+evidence to distinguish every uncached formula from a blank cell. Rows containing
+only metadata are retained and remain ordered by ascending row index.
 An explicitly cached empty text result is a text value, not a missing cache.
 Empty text has `kind="text"` metadata so serializers retain the key and empty value.
 
@@ -27,13 +31,17 @@ OOXML `t="d"` retains its ISO lexical value with `kind="iso_date"`.
 Neither contract claims Excel-exact display rendering.
 
 `include_cell_formats=False` is the default. When true it requires typed mode and
-adds number-format strings for other stored cells as well. Date-serial metadata
-always includes its format and epoch, independent of this flag.
+adds number-format strings for other stored cells as well, including error
+metadata. Date-serial metadata always includes its format and epoch, independent
+of this flag.
 
-Metadata follows column-name conversion, merged-value filtering and print-area
-slicing/coordinate normalization. JSON, YAML and TOON preserve typed text, numeric
-and boolean values and empty text keys through persisted output. Generic legacy
-empty-value pruning outside typed cell values remains unchanged.
+Values, metadata and links use matching column keys after numeric or alpha
+column-name conversion. Metadata follows merged-value filtering and print-area
+slicing/coordinate normalization; metadata-only rows are retained in ascending
+row order so coordinate and hyperlink lookup stay aligned. JSON, YAML and TOON
+preserve typed text, numeric and boolean values and empty text keys through
+persisted output. Generic legacy empty-value pruning outside typed cell values
+remains unchanged.
 
 OOXML readers retain source type/cache evidence before normalization. The openpyxl
 compatibility pipeline obtains typed cell values from a separate raw OOXML
@@ -61,10 +69,18 @@ evidence rejects decoded Python date/time objects instead of guessing a serial.
 - `tests/core/test_typed_cell_readers.py` checks inherited row/column styles,
   independence from the full OOXML reader, synthetic xlrd values/formats and a real
   BIFF workbook. Frozen legacy reader expectations remain unchanged.
+- `tests/core/test_typed_review_regressions.py` checks sorted metadata-only rows,
+  hyperlink alignment, and error-format behavior across the OOXML, openpyxl and
+  BIFF readers.
 - Model/IO tests cover metadata-only rows, empty text, alpha columns, print-area
   slicing and normalization; `test_typed_pipeline_metadata.py` covers merged-value
   removal. `tests/integration/test_typed_cli_consumer.py` runs the real CLI from a
   separate working directory.
+- `tests/io/test_print_area_views.py` covers alpha/numeric column filtering for
+  values, links and metadata in print-area and auto-page-break views.
+- `tests/mcp/test_sheet_reader.py` and `tests/mcp/test_chunk_reader.py` cover
+  metadata-backed A1 cell presence and column filtering across numeric/alpha keys,
+  including metadata-only rows and chunk pagination.
 - `tests/com/test_typed_cell_runtime.py` checks successful Excel standard/verbose
   extraction and LibreOffice enrichment against saved-file values. These runtime
   checks are sequential; fallback success alone is not accepted as runtime success.

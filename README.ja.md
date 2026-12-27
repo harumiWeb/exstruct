@@ -303,8 +303,10 @@ set_table_detection_params(
 セル抽出は既存の正規化をデフォルトで維持します。識別子や文字列を保存時の
 値のまま扱う場合は `cell_value_mode="typed"` を指定します。文字列セルの
 `"00123"` は文字列のまま、数値 `123` は表示形式が `00000` でも数値のままです。
-Excel エラーとキャッシュ結果のない数式は `CellRow.cell_metadata` に疎に記録し、
-同じ文字列や空白セルと区別します。
+Excel エラーと OOXML ファイル内のキャッシュ結果のない数式は `CellRow.cell_metadata` に疎に記録し、
+同じ文字列や空白セルと区別します。数式キャッシュがないことを確実に判定できるのは
+OOXML ファイルです。BIFF 形式の `.xls` では、キャッシュなしの数式と空白セルを
+xlrd が常に区別できるわけではありません。
 
 ```python
 wb = extract("products.xlsx", cell_value_mode="typed")
@@ -313,8 +315,8 @@ for row in wb["Products"].rows:
     print(row.cell_metadata)  # エラー、キャッシュ、日時シリアル情報がある場合
 ```
 
-`include_cell_formats=True` は他のセルの表示形式も加えます。typed モードと
-組み合わせてください。typed の JSON、YAML、TOON 出力では空文字と値の型を保ちます。
+`include_cell_formats=True` はエラーのメタデータを含む他のセルの表示形式も加えます。
+typed モードと組み合わせてください。typed の JSON、YAML、TOON 出力では空文字と値の型を保ちます。
 数値で保存された日時・期間は Excel シリアル値のままとなり、解釈に使う表示形式と
 1900/1904 日付体系をメタデータに含めます。表示形式だけから Excel と完全に同じ描画を
 再現するものではありません。

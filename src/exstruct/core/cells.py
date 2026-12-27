@@ -879,7 +879,15 @@ def _typed_openpyxl_cell(
     if value is None:
         return None
     if cell.data_type == "e":
-        return None, cell_metadata("error", error=str(value))
+        return None, cell_metadata(
+            "error",
+            error=str(value),
+            number_format=(
+                str(getattr(cell, "number_format", "General"))
+                if include_cell_formats
+                else None
+            ),
+        )
     if isinstance(value, (date, datetime, time, timedelta)):
         raise ValueError(
             "Typed date extraction needs raw source storage; use a "
@@ -1024,7 +1032,13 @@ def _typed_xls_cell_value(
             error = str(cell.value)
         if error is None:
             error = str(cell.value)
-        return None, cell_metadata("error", error=error)
+        if include_cell_formats:
+            xf = book.xf_list[cell.xf_index]
+            format_record = book.format_map.get(xf.format_key)
+            number_format = format_record.format_str if format_record else "General"
+        else:
+            number_format = None
+        return None, cell_metadata("error", error=error, number_format=number_format)
 
     value = cell.value
     kind: Literal["boolean", "number", "text"]

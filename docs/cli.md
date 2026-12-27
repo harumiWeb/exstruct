@@ -122,8 +122,8 @@ empty workbook.
 | `-o, --output PATH` | Output path. Omit to write to stdout. |
 | `-f, --format {json,yaml,yml,toon}` | Serialization format (default: `json`). |
 | `-m, --mode {light,libreoffice,standard,verbose}` | Extraction detail level.<br>- light: for `.xlsx` / `.xlsm`, reads core data and best-effort shapes/connectors/charts through one OOXML archive; other input behavior is unchanged.<br>- libreoffice: optional non-COM enrichment mode for `.xlsx/.xlsm`; starts from the same OOXML baseline as `light` and uses LibreOffice runtime to refine merged cells, shapes, connectors, and charts when available.<br>- standard: shapes with text/arrows + charts + print areas via Excel COM.<br>- verbose: all shapes/charts with size + hyperlinks/maps via Excel COM. |
-| `--cell-value-mode {legacy,typed}` | Cell value contract. `legacy` preserves existing normalization (default). `typed` preserves stored text and number/boolean types and includes sparse `cell_metadata` for errors, uncached formulas, and date serials. |
-| `--include-cell-formats` | Include number-format strings in typed cell metadata. Requires `--cell-value-mode typed`. |
+| `--cell-value-mode {legacy,typed}` | Cell value contract. `legacy` preserves existing normalization (default). `typed` preserves stored text and number/boolean types and includes sparse `cell_metadata` for errors, OOXML formulas without cached results, and date serials. |
+| `--include-cell-formats` | Include number-format strings in typed cell metadata, including error metadata. Requires `--cell-value-mode typed`. |
 | `--alpha-col` | Output column keys as Excel-style names (`A`, `B`, ..., `AA`) instead of 0-based numeric keys (`"0"`, `"1"`, ...). Default: disabled (legacy numeric keys). |
 | `--pretty` | Pretty-print JSON (indent=2). |
 | `--image` | Render per-sheet PNGs (requires Excel + COM + `pypdfium2`; not supported in `--mode libreoffice`). |
@@ -160,6 +160,10 @@ needed:
 ```bash
 exstruct products.xlsx --cell-value-mode typed --include-cell-formats -o products.json
 ```
+
+The BIFF `.xls` reader uses the formula evidence exposed by xlrd and cannot
+always distinguish an uncached formula from a blank cell. Missing formula-cache
+metadata is guaranteed for OOXML files only.
 
 Render PDF/PNG (Windows + Excel + `pypdfium2` required):
 

@@ -27,15 +27,25 @@ Excel display rendering or formula recalculation part of cell extraction.
   booleans, including distinguishable empty strings.
 - Keep source distinctions that do not fit in `CellRow.c` in sparse
   `cell_metadata`: Excel errors carry their error token without a `c` value,
-  and formulas without a stored result carry `cache_status="missing"` without
-  a `c` value. Rows containing only metadata remain present.
+  and OOXML formulas without a stored result carry `cache_status="missing"`
+  without a `c` value. Rows containing only metadata remain present and are
+  ordered by ascending row index. Do not claim formula-cache absence for BIFF
+  `.xls` when xlrd does not expose enough source evidence to make that distinction.
 - Preserve numeric date/time/duration cells as raw Excel serials and include
   their number format and 1900/1904 date system. Preserve OOXML ISO-date values
   as stored strings tagged with `kind="iso_date"`. Do not generate display
   strings or recalculate formulas.
 - Keep number-format metadata for other cells behind
   `include_cell_formats=True`, which requires typed mode. Date-serial metadata
-  always includes the format and date system needed to interpret the serial.
+  always includes the format and date system needed to interpret the serial;
+  error metadata also includes its number format when the option is enabled.
+- Keep persisted metadata aligned with cell coordinates in downstream MCP reads.
+  Numeric and alpha column filters apply to values, links and metadata together;
+  A1 cell/range readers treat metadata as cell presence but do not infer formula
+  text from it. Preserve legacy empty-row behavior after chunk filtering.
+- Require a typed-capable MCP server for the typed extraction contract. Older
+  servers may ignore unknown option fields, so consumers must re-extract the
+  original workbook with a typed-capable server after using an older server.
 - Keep extraction mode selection, backend priorities, and fallback behavior
   unchanged. The COM and LibreOffice enriched modes continue to use saved-file
   cell readers.
@@ -53,6 +63,10 @@ Excel display rendering or formula recalculation part of cell extraction.
   evidence, while BIFF support is bounded by the values and format evidence
   available through xlrd. Formula cache absence must not be inferred from a
   missing BIFF value unless the source format exposes that distinction.
+- MCP chunk and A1 readers preserve typed metadata when slicing persisted JSON.
+  Older MCP servers may silently ignore the typed option; output produced by
+  those servers does not satisfy typed guarantees and must be regenerated from
+  the original workbook with a compatible server.
 - Empty-string preservation is specific to typed cell values; the existing
   generic empty-value pruning policy remains in effect elsewhere.
 
@@ -64,11 +78,16 @@ Excel display rendering or formula recalculation part of cell extraction.
   - `tests/core/test_typed_cell_readers.py` covers stored OOXML source kinds,
     inherited cell formats, BIFF value/error/date/epoch handling, and the
     existing `.xls` sample.
+  - `tests/core/test_typed_review_regressions.py` covers metadata-only row
+    ordering, error number formats, and reader format-option behavior.
   - `tests/core/test_typed_pipeline_metadata.py` covers metadata coordinate
     filtering.
   - `tests/core/test_cells_reader_parity.py` locks legacy reader behavior.
   - `tests/engine/test_engine_alpha_col.py`, `tests/cli/test_cli.py`, and
     `tests/mcp/test_extract_runner_utils.py` cover option forwarding.
+  - `tests/mcp/test_sheet_reader.py` covers metadata-backed A1 cell presence;
+    `tests/mcp/test_chunk_reader.py` covers numeric/alpha column filtering of
+    values, links and metadata, including metadata-only rows across pages.
 - Code:
   - `src/exstruct/core/typed_cells.py`
   - `src/exstruct/core/ooxml_session.py`
@@ -77,6 +96,8 @@ Excel display rendering or formula recalculation part of cell extraction.
   - `src/exstruct/core/pipeline.py`
   - `src/exstruct/models/__init__.py`
   - `src/exstruct/io/__init__.py`
+  - `src/exstruct/mcp/sheet_reader.py`
+  - `src/exstruct/mcp/chunk_reader.py`
 - Related specs:
   - `dev-docs/specs/typed-cell-values.md`
   - `dev-docs/specs/data-model.md`

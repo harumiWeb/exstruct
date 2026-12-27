@@ -137,8 +137,9 @@ Example:
 - Set `options.alpha_col=false` if you need legacy 0-based numeric string keys.
 - `options.include_backend_metadata` defaults to `false` to keep shape/chart output compact.
 - Set `options.include_backend_metadata=true` when you need `provenance`, `approximation_level`, and `confidence`.
-- `options.cell_value_mode` defaults to `"legacy"`. Set it to `"typed"` to preserve stored strings and number/boolean types, with sparse `cell_metadata` for Excel errors, uncached formulas, and date serials.
-- Set `options.include_cell_formats=true` with typed mode to include number formats for other cells as well. Date serial metadata always carries its format and 1900/1904 date system.
+- `options.cell_value_mode` defaults to `"legacy"`. Set it to `"typed"` to preserve stored strings and number/boolean types, with sparse `cell_metadata` for Excel errors, OOXML formulas without cached results, and date serials. BIFF `.xls` readers cannot always distinguish an uncached formula from a blank cell.
+- Set `options.include_cell_formats=true` with typed mode to include number formats for other cells, including error metadata. Date serial metadata always carries its format and 1900/1904 date system.
+- Typed extraction requires an MCP server version that supports `cell_value_mode`. Older servers may silently ignore unknown option fields. If a request was handled by an older server, rerun `exstruct_extract` from the original workbook with a typed-capable server before relying on typed values or metadata; an existing legacy output cannot be upgraded by a read tool.
 - `mode` is an extraction detail level (not sheet scope):
 
 | Mode | When to use | Main output characteristics |
@@ -214,6 +215,20 @@ less verbose reads than chunk traversal.
 - `exstruct_read_formulas`
   - Read formulas only (optionally restricted by A1 range)
   - Optional: `include_values`
+
+The chunk reader applies a requested column filter to row values, hyperlinks,
+and `cell_metadata`, accepting either numeric or alpha column keys. If filtering
+removes all typed metadata from a metadata-only row, that row is omitted. Legacy
+rows keep their existing empty `c` map behavior when the selected columns have no
+values. Metadata outside the requested columns does not leak into the chunk.
+
+`exstruct_read_range` and `exstruct_read_cells` return matching
+`cell_metadata` in each cell item. Metadata counts as evidence that a cell is
+present even when it has no `value` or formula text. Therefore error cells and
+OOXML formulas with missing cached values remain visible when
+`include_empty=false`, and are not listed as missing by `exstruct_read_cells`.
+These readers do not reconstruct formula text from metadata; formula text is
+returned only when it is available through `formulas_map`.
 
 Examples:
 

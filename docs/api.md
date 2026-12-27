@@ -332,13 +332,16 @@ for row in wb["Products"].rows:
 ```
 
 Typed rows can include `cell_metadata`, keyed by the same column keys as `c`.
-Excel errors and formulas without a stored result appear there without a value
-in `c`, distinguishing an error from literal text such as `"#N/A"`. Numeric
-date/time cells retain their raw Excel serial, with the date system and number
-format in metadata. OOXML ISO date cells retain their stored ISO text. An actual
-blank is omitted; a stored empty string is retained. JSON, YAML and TOON exports
-preserve these typed cell values. `include_cell_formats=True` includes number
-formats for other cells too and requires `cell_value_mode="typed"`.
+Excel errors and OOXML formulas without a stored result appear there without a
+value in `c`, distinguishing an error from literal text such as `"#N/A"`. Missing
+formula-cache metadata is guaranteed for OOXML files. The BIFF `.xls` reader
+uses the evidence xlrd exposes and cannot always distinguish an uncached formula
+from a blank cell. Numeric date/time cells retain their raw Excel serial, with
+the date system and number format in metadata. OOXML ISO date cells retain their
+stored ISO text. An actual blank is omitted; a stored empty string is retained.
+JSON, YAML and TOON exports preserve these typed cell values.
+`include_cell_formats=True` includes number formats for other stored cells,
+including error metadata, and requires `cell_value_mode="typed"`.
 
 The option is available through `extract`, `process_excel`, `StructOptions`, the
 CLI, and `exstruct_extract` MCP options. Supported file readers are direct OOXML,

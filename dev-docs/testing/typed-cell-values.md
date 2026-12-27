@@ -3,6 +3,8 @@
 The typed-value contract is specified in
 [`../specs/typed-cell-values.md`](../specs/typed-cell-values.md), with rationale in
 ADR-0018. These are local Windows observations, not remote CI results.
+Implementation-stage results are retained below; current PR #168 review-follow-up
+validation is recorded at the end of this document.
 
 ## Automated checks
 
@@ -72,3 +74,40 @@ The runner rejects legacy output changes and changes to source during a run.
 Independent implementation review found no remaining confirmed bugs after
 remediation. ADR lint had no findings and ADR design review returned `ready`;
 ADR-0018 remains `proposed`.
+
+## PR #168 review follow-up coverage
+
+The review regressions add focused coverage for the output details that typed
+metadata exposes downstream:
+
+- `tests/core/test_typed_review_regressions.py` checks metadata-only row order,
+  hyperlink alignment, and number formats on error metadata when formats are
+  requested.
+- `tests/io/test_print_area_views.py` checks numeric and alpha column keys across
+  print-area and auto-page-break slicing for values, links, and metadata.
+- `tests/mcp/test_sheet_reader.py` checks that error and `cache_status="missing"`
+  metadata makes A1 cells present, including with `include_empty=false`; formula
+  text is not reconstructed from metadata.
+- `tests/mcp/test_chunk_reader.py` checks that numeric and alpha column filters
+  scope values, links, and metadata together, and retain metadata-only rows when
+  they contain a selected column.
+
+The typed formula-cache guarantee remains OOXML-only because xlrd does not expose
+enough BIFF formula-record evidence for every `.xls` cell. Typed extraction also
+requires a typed-capable MCP server; after an older server ignores the option,
+the original workbook must be extracted again with a compatible server. This
+section records regression coverage, not execution outcomes.
+
+## Current PR #168 review-follow-up validation
+
+The latest local Windows validation after the review fixes reported:
+
+- Broad non-COM suite: **1328 passed, 2 skipped, 38 deselected**, coverage
+  **84.36%**.
+- Pre-commit checks across all files: Ruff, formatting, and strict mypy passed.
+- `mkdocs build --strict` passed.
+- The typed format-provenance verifier checked **91 source files**.
+
+At the time of this local validation, the review corrections had not yet been
+pushed. Remote checks on the earlier PR head are not validation evidence for
+this worktree.

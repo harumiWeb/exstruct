@@ -153,7 +153,10 @@ def _archive_source(ref: str, destination: Path) -> dict[str, str]:
                 continue
             relative = Path(item.name)
             target = (destination / relative).resolve()
-            if destination.resolve() not in target.parents and target != destination.resolve():
+            if (
+                destination.resolve() not in target.parents
+                and target != destination.resolve()
+            ):
                 raise ValueError(f"Unexpected archive path: {item.name}")
             if item.isdir():
                 target.mkdir(parents=True, exist_ok=True)
@@ -248,7 +251,9 @@ def run_benchmark(
         for path in inputs:
             path = path.resolve(strict=True)
             before = _run_case(path, baseline_root, "legacy", False, repeats, timeout)
-            after_legacy = _run_case(path, repository, "legacy", False, repeats, timeout)
+            after_legacy = _run_case(
+                path, repository, "legacy", False, repeats, timeout
+            )
             typed = _run_case(path, repository, "typed", False, repeats, timeout)
             typed_formats = _run_case(path, repository, "typed", True, repeats, timeout)
             if before["output_sha256"] != after_legacy["output_sha256"]:
@@ -261,13 +266,18 @@ def run_benchmark(
                         "size_bytes": path.stat().st_size,
                     },
                     "baseline_legacy": _label_source(before, "archived baseline src"),
-                    "current_legacy": _label_source(after_legacy, "current worktree src"),
+                    "current_legacy": _label_source(
+                        after_legacy, "current worktree src"
+                    ),
                     "current_typed": _label_source(typed, "current worktree src"),
                     "current_typed_formats": _label_source(
                         typed_formats, "current worktree src"
                     ),
                 }
             )
+    source_hash_after = _source_sha256(repository)
+    if source_hash_before != source_hash_after:
+        raise RuntimeError("Source changed during benchmark measurement")
     revision = subprocess.run(
         ["git", "rev-parse", "HEAD"],
         check=True,
@@ -275,7 +285,6 @@ def run_benchmark(
         text=True,
         cwd=repository,
     ).stdout.strip()
-    source_hash_after = _source_sha256(repository)
     return {
         "schema_version": 1,
         "recorded_at": datetime.now(UTC).isoformat(),
@@ -312,7 +321,9 @@ def run_benchmark(
     }
 
 
-def run_representative_benchmark(repeats: int, timeout: float) -> dict[str, Any]:
+def run_representative_benchmark(
+    repeats: int, timeout: float, baseline_ref: str = "69ed56c"
+) -> dict[str, Any]:
     """Measure fixed workload categories plus one existing repository sample."""
     from .performance_fixtures import generate_fixtures
 
@@ -325,7 +336,7 @@ def run_representative_benchmark(repeats: int, timeout: float) -> dict[str, Any]
         selected = {"small", "large", "sparse", "style-heavy", "table-heavy"}
         paths = [path for path in generated if path.stem in selected]
         paths.append(sample)
-        result = run_benchmark(paths, "69ed56c", repeats, timeout)
+        result = run_benchmark(paths, baseline_ref, repeats, timeout)
     result["workload_set"] = [path.name for path in paths]
     return result
 
@@ -370,14 +381,18 @@ def main(argv: list[str] | None = None) -> int:
             if args.representative and args.input is not None:
                 parser.error("--representative cannot be combined with --input")
             if args.representative:
-                result = run_representative_benchmark(args.repeats, args.timeout)
+                result = run_representative_benchmark(
+                    args.repeats, args.timeout, args.baseline_ref
+                )
             else:
                 if args.input is None:
                     parser.error("--input is required")
                 result = run_benchmark(
                     args.input, args.baseline_ref, args.repeats, args.timeout
                 )
-        encoded = json.dumps(result, indent=2, ensure_ascii=True, allow_nan=False) + "\n"
+        encoded = (
+            json.dumps(result, indent=2, ensure_ascii=True, allow_nan=False) + "\n"
+        )
         if args.output is None:
             print(encoded, end="")
         else:
