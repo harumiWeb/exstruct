@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 from datetime import UTC, datetime
 import hashlib
-from importlib.metadata import version
+from importlib.metadata import PackageNotFoundError, version
 from io import BytesIO
 import json
 import os
@@ -286,6 +286,10 @@ def run_benchmark(
         text=True,
         cwd=repository,
     ).stdout.strip()
+    try:
+        exstruct_version = version("exstruct")
+    except PackageNotFoundError:
+        exstruct_version = None
     return {
         "schema_version": 1,
         "recorded_at": datetime.now(UTC).isoformat(),
@@ -308,7 +312,7 @@ def run_benchmark(
         "environment": {
             "python": sys.version,
             "platform": platform.platform(),
-            "exstruct_version": version("exstruct"),
+            "exstruct_version": exstruct_version,
             "SKIP_COM_TESTS": os.environ.get("SKIP_COM_TESTS"),
         },
         "measurement_contract": {

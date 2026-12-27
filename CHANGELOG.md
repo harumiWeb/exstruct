@@ -34,7 +34,7 @@ All notable changes to this project are documented in this file. This changelog 
 
 ### Documentation
 
-- Add the Surprise-Masking research citation to the concept documentation.
+- Add the Surprise-Masking research citation to the README Research Use section.
 
 ## [0.9.1] - 2026-11-16
 
