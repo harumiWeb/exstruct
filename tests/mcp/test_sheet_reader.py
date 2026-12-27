@@ -181,6 +181,58 @@ def test_readers_include_metadata_only_typed_cells_from_persisted_export(
     assert alpha_cells.cells[1].cell_metadata.error == "#VALUE!"
 
 
+@pytest.mark.parametrize("invalid_key", ["é", "Ａ", "ß"])
+def test_readers_ignore_non_ascii_metadata_keys(
+    tmp_path: Path, invalid_key: str
+) -> None:
+    out = tmp_path / "hand-edited.json"
+    _write_json(
+        out,
+        {
+            "book_name": "book",
+            "sheets": {
+                "Data": {
+                    "rows": [
+                        {
+                            "r": 1,
+                            "c": {"0": "ok"},
+                            "cell_metadata": {
+                                invalid_key: {"kind": "text"},
+                                "1": {"kind": "error", "error": "#N/A"},
+                            },
+                        }
+                    ]
+                }
+            },
+        },
+    )
+    cells = read_cells(
+        ReadCellsRequest(
+            out_path=out,
+            sheet="Data",
+            addresses=["A1", "B1", "SS1"],
+            include_formulas=False,
+        )
+    )
+    assert cells.cells[0].value == "ok"
+    assert cells.cells[1].cell_metadata is not None
+    assert cells.cells[1].cell_metadata.error == "#N/A"
+    assert cells.missing_cells == ["SS1"]
+
+    nonempty = read_range(
+        ReadRangeRequest(
+            out_path=out,
+            sheet="Data",
+            range="A1:B1",
+            include_empty=False,
+        )
+    )
+    assert [cell.cell for cell in nonempty.cells] == ["A1", "B1"]
+    assert nonempty.cells[0].value == "ok"
+    assert nonempty.cells[1].cell_metadata is not None
+    assert nonempty.cells[1].cell_metadata.error == "#N/A"
+
+
 def test_read_formulas_with_range_and_values_alpha_col(tmp_path: Path) -> None:
     data = {
         "book_name": "book",

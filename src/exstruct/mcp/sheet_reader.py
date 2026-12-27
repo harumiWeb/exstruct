@@ -463,7 +463,7 @@ def _parse_col_key(key: str) -> int | None:
             return None
         return zero_based + 1
     normalized = stripped.upper()
-    if not normalized.isalpha():
+    if not stripped.isascii() or not normalized.isalpha():
         return None
     return _alpha_to_col(normalized)
 

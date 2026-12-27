@@ -111,3 +111,19 @@ The latest local Windows validation after the review fixes reported:
 At the time of this local validation, the review corrections had not yet been
 pushed. Remote checks on the earlier PR head are not validation evidence for
 this worktree.
+
+## Unicode metadata-key follow-up
+
+The next external review identified an additional malformed-input case after
+`662f2f4`: a non-ASCII alphabetic metadata column key could raise while reading
+otherwise valid A1 cells. A public-reader regression reproduced this failure
+before the fix. Column-label parsing now rejects non-ASCII labels before case
+conversion while preserving the existing numeric-key branch. Regression cases
+include accented and fullwidth letters and `ß`, whose uppercase form must not
+be mistaken for a genuine `SS` column.
+
+The complete MCP test selection passed **376 tests** after this change; scoped
+Ruff/format checks and strict mypy (91 source files) also passed. Independent
+bounded review found no additional issue in the guard or its public-reader
+regression. These are local results; merge eligibility is assessed from the
+published head's remote checks and reviews.
