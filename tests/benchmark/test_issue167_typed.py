@@ -60,6 +60,32 @@ def test_source_hash_gate_detects_intervening_edits(tmp_path: Path) -> None:
     assert issue167_typed._source_sha256(tmp_path) != before
 
 
+@pytest.mark.parametrize("installed_version", ["0.10.0", None])
+def test_report_survives_missing_distribution_metadata(
+    monkeypatch: pytest.MonkeyPatch, installed_version: str | None
+) -> None:
+    def distribution_version(name: str) -> str:
+        assert name == "exstruct"
+        if installed_version is None:
+            raise issue167_typed.PackageNotFoundError(name)
+        return installed_version
+
+    monkeypatch.setattr(issue167_typed, "version", distribution_version)
+    monkeypatch.setattr(
+        issue167_typed,
+        "_archive_source",
+        lambda ref, _destination: {"ref": ref},
+    )
+
+    report = issue167_typed.run_benchmark([], "HEAD", repeats=1, timeout=60)
+
+    assert report["environment"]["exstruct_version"] == installed_version
+    assert (
+        json.loads(json.dumps(report))["environment"]["exstruct_version"]
+        == installed_version
+    )
+
+
 def test_main_rejects_source_changes_without_replacing_output(
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,

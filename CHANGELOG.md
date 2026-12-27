@@ -4,14 +4,37 @@ All notable changes to this project are documented in this file. This changelog 
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-27
+
 ### Added
 
 - Added the opt-in `cell_value_mode="typed"` extraction contract across the
   Python API, CLI, and MCP. It preserves stored text, number and boolean types,
-  and reports sparse metadata for Excel errors, uncached formulas, and date
+  and reports sparse metadata for Excel errors, uncached OOXML formulas, and date
   serials while keeping legacy normalization as the default.
 - Added optional cell number-format metadata through
   `include_cell_formats=True`.
+- Added explicit date, time, datetime, and duration patch values and conditional
+  type hints, with JSON Undo preserving temporal values and original cell formats.
+- Added macOS LibreOffice enrichment through the in-process Python Script
+  Provider with an isolated temporary profile and file-based IPC.
+
+### Fixed
+
+- Preserve compatible custom temporal formats during typed edits and restore
+  original formats during Undo, including formula and non-temporal before-values.
+- Keep ISO-looking text unchanged with automatic patch typing and reject
+  unsupported calendar or mixed-week duration forms.
+- Quote installation extras in the README examples for zsh compatibility.
+
+### Security
+
+- Update the locked development dependency filelock from 4.2.10 to 4.3.0 to
+  address the reported Dependabot alerts.
+
+### Documentation
+
+- Add the Surprise-Masking research citation to the README Research Use section.
 
 ## [0.9.1] - 2026-11-16
 
